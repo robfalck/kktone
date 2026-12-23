@@ -23,12 +23,7 @@ pip install git+https://github.com/robfalck/kktone.git
 ```
 
 That needs Python 3.12 or later. kktone itself depends only on numpy and
-sounddevice. The repository is private for now, so pip needs your GitHub
-credentials, through git's credential helper or an SSH URL:
-
-```
-pip install git+ssh://git@github.com/robfalck/kktone.git
-```
+sounddevice.
 
 To work on kktone, clone it and use [pixi](https://pixi.sh). The default
 environment also installs cyipopt and unopy, for the examples:
