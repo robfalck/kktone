@@ -143,7 +143,6 @@ IPOPT_LOG = (
 )
 
 
-
 @pytest.mark.parametrize(
     "ending",
     ["EXIT: Optimal Solution Found.\n", "EXIT: Maximum Number of Iterations Exceeded.\n", ""],
