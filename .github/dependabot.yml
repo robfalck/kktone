@@ -1,0 +1,14 @@
+# Keeps the commit-SHA pins in .github/workflows current. Dependabot can't
+# update pixi.lock; refresh that with `pixi update`.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # Match the 7-day cooldown pixi applies to packages (exclude-newer).
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
