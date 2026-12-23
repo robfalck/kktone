@@ -2,25 +2,25 @@
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
-# This file is the single source of truth for optone's dependencies, for pip and
+# This file is the single source of truth for kktone's dependencies, for pip and
 # pixi alike, following om4's layout. Pixi reads [project.dependencies] and
 # [project.optional-dependencies] as PyPI requirements; each optional group
 # becomes a pixi feature of the same name.
 #
-# optone itself needs only numpy and sounddevice. The solvers it listens to are
+# kktone itself needs only numpy and sounddevice. The solvers it listens to are
 # not dependencies of the package: the pixi environment adds them so the
 # examples can run real IPOPT and Uno solves. The single default environment
 # also installs the test and dev extras.
 #
 # - cyipopt (IPOPT) comes from conda-forge, which ships the IPOPT library. It
-#   brings conda-forge's numpy, which then satisfies optone's numpy requirement.
+#   brings conda-forge's numpy, which then satisfies kktone's numpy requirement.
 # - unopy (Uno) is PyPI-only, with wheels for every platform below.
-# - SNOPT is commercial and has no package; optone parses its print files.
+# - SNOPT is commercial and has no package; kktone parses its print files.
 #
 # Run `pixi lock` and commit pixi.lock after changing dependencies.
 
 [project]
-name = "optone"
+name = "kktone"
 dynamic = ["version"]
 description = "Listen to an optimizer converge: feasibility and optimality as harmony."
 readme = "README.md"
@@ -38,13 +38,13 @@ test = ["pytest>=8"]
 dev = ["ruff>=0.15"]
 
 [project.scripts]
-optone = "optone.cli:main"
+kktone = "kktone.cli:main"
 
 [tool.hatch.version]
-path = "src/optone/__init__.py"
+path = "src/kktone/__init__.py"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/optone"]
+packages = ["src/kktone"]
 
 [tool.pixi.workspace]
 channels = ["conda-forge"]
@@ -52,7 +52,7 @@ platforms = [{ platform = "osx-arm64", macos = "15.0" }, "linux-64", "win-64"]
 exclude-newer = "7d"
 
 [tool.pixi.pypi-dependencies]
-optone = { path = ".", editable = true, extras = ["test", "dev"] }
+kktone = { path = ".", editable = true, extras = ["test", "dev"] }
 # Uno, for the examples. PyPI-only, with wheels for every platform above.
 unopy = "*"
 
@@ -79,9 +79,9 @@ libopenblas = { version = "<0.3.34", build = "pthreads*" }
 test = { cmd = "pytest tests", description = "Run the test suite" }
 lint = { cmd = "ruff check", description = "Lint with ruff" }
 format = { cmd = "ruff format", description = "Reformat with ruff" }
-demo = { cmd = "optone demo", description = "Replay a bundled log: pixi run demo {ipopt,snopt,uno}" }
-hs071-ipopt = { cmd = "optone run -- python examples/hs071_ipopt.py", description = "Solve HS071 with IPOPT and listen" }
-hs071-uno = { cmd = "optone run -- python examples/hs071_uno.py", description = "Solve HS071 with Uno and listen" }
+demo = { cmd = "kktone demo", description = "Replay a bundled log: pixi run demo {ipopt,snopt,uno}" }
+hs071-ipopt = { cmd = "kktone run -- python examples/hs071_ipopt.py", description = "Solve HS071 with IPOPT and listen" }
+hs071-uno = { cmd = "kktone run -- python examples/hs071_uno.py", description = "Solve HS071 with Uno and listen" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

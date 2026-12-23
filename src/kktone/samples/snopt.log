@@ -1,5 +1,5 @@
  Synthetic SNOPT print-file excerpt, written by hand in SNOPT 7's major-log format
- to exercise optone's parser. Replace with a real SNOPT_print.out when one is available.
+ to exercise kktone's parser. Replace with a real SNOPT_print.out when one is available.
 
  Major feasibility tolerance  1.00000000E-06    Minor feasibility tolerance  1.00000000E-06
  Major optimality tolerance   2.00000000E-06    Minor optimality  tolerance  1.00000000E-06
@@ -47,5 +47,5 @@
  SNOPTC EXIT   0 -- finished successfully
  SNOPTC INFO   1 -- optimality conditions satisfied
 
- Problem name                 optone_demo
+ Problem name                 kktone_demo
  No. of iterations              169   Objective           -1.6091670243E+00

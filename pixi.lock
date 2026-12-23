@@ -1861,7 +1861,7 @@ packages:
   size: 167036
   timestamp: 1796652449493
 - pypi: ./
-  name: optone
+  name: kktone
   requires_dist:
   - numpy
   - sounddevice>=0.5

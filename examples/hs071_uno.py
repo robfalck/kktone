@@ -1,6 +1,6 @@
 """Hock-Schittkowski problem 71 with Uno, through unopy.
 
-    optone run -- python examples/hs071_uno.py [preset]
+    kktone run -- python examples/hs071_uno.py [preset]
 
 ``preset`` is a Uno preset such as ``ipopt``, ``filtersqp`` or ``filterslp``
 (default ``filtersqp``).

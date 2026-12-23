@@ -2,10 +2,10 @@ import wave
 
 import numpy as np
 
-from optone.cli import main
-from optone.mapping import FIFTH, LOCK, ROOT, Mapper
-from optone.parsers import Iterate, Termination, Tolerances
-from optone.synth import Synth
+from kktone.cli import main
+from kktone.mapping import FIFTH, LOCK, ROOT, Mapper
+from kktone.parsers import Iterate, Termination, Tolerances
+from kktone.synth import Synth
 
 
 def it(feas, opt, **kw):
@@ -63,7 +63,7 @@ def test_run_passes_through_the_commands_exit_status(tmp_path):
     import sys
     from importlib import resources
 
-    log = resources.files("optone.samples").joinpath("ipopt.log")
+    log = resources.files("kktone.samples").joinpath("ipopt.log")
     script = tmp_path / "solver.py"
     script.write_text(f"import sys\nsys.stdout.write(open({str(log)!r}).read())\nsys.exit(3)\n")
     wav = tmp_path / "run.wav"
@@ -74,7 +74,7 @@ def test_run_passes_through_the_commands_exit_status(tmp_path):
 
 def test_run_reports_a_missing_command(tmp_path, capsys):
     wav = tmp_path / "run.wav"
-    assert main(["run", "--wav", str(wav), "-q", "--", "no-such-solver-optone"]) == 127
+    assert main(["run", "--wav", str(wav), "-q", "--", "no-such-solver-kktone"]) == 127
     assert "command not found" in capsys.readouterr().err
 
 
@@ -82,7 +82,7 @@ def test_follow_stops_at_termination(tmp_path):
     from importlib import resources
 
     log = tmp_path / "snopt.out"
-    log.write_text(resources.files("optone.samples").joinpath("snopt.log").read_text())
+    log.write_text(resources.files("kktone.samples").joinpath("snopt.log").read_text())
     wav = tmp_path / "follow.wav"
     assert main(["--follow", str(log), "--wav", str(wav), "-q", "--pace", "0.001"]) == 0
 

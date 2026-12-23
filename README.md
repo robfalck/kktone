@@ -1,15 +1,18 @@
-# optone
+# kktone
 
 Listen to an optimizer converge.
 
 Sorting-algorithm visualizations play a tone for each comparison, so you can
 hear the algorithm work. An AIM-9 Sidewinder's seeker growls in the pilot's
-headset and climbs to a steady tone as it closes on a lock. optone does the
+headset and climbs to a steady tone as it closes on a lock. kktone does the
 same for a nonlinear optimizer. Pipe your solver's output through it and
 feasibility and optimality become a chord: sour and growling while the
 solver is far from a solution, in tune and clear as it converges.
 
-optone currently understands **IPOPT**, **SNOPT** and **Uno** output.
+kktone currently understands **IPOPT**, **SNOPT** and **Uno** output.
+
+The name is KKT plus tone. The Karush–Kuhn–Tucker conditions (feasibility,
+stationarity and complementarity) are what you hear.
 
 ## What you hear
 
@@ -51,7 +54,7 @@ pixi install
 pixi run demo uno
 ```
 
-Or with pip. optone itself needs only numpy and sounddevice:
+Or with pip. kktone itself needs only numpy and sounddevice:
 
 ```
 pip install -e .
@@ -60,17 +63,17 @@ pip install -e .
 ## Use
 
 ```
-python my_optimization.py | optone          # listen to piped output
-optone run -- python my_optimization.py     # run a command and listen
-optone IPOPT.out                            # replay a finished log
-optone --follow SNOPT_print.out             # listen while a log is written
-optone demo {ipopt,snopt,uno}               # replay a bundled log
-optone IPOPT.out --wav ipopt.wav            # render to a WAV file instead
+python my_optimization.py | kktone          # listen to piped output
+kktone run -- python my_optimization.py     # run a command and listen
+kktone IPOPT.out                            # replay a finished log
+kktone --follow SNOPT_print.out             # listen while a log is written
+kktone demo {ipopt,snopt,uno}               # replay a bundled log
+kktone IPOPT.out --wav ipopt.wav            # render to a WAV file instead
 ```
 
 The solver output still goes to your terminal (use `-q` to silence it).
-optone exits with 0 if the solver reported success and 1 if it reported a
-failure. `optone run` exits with the command's own status.
+kktone exits with 0 if the solver reported success and 1 if it reported a
+failure. `kktone run` exits with the command's own status.
 
 Options:
 
@@ -88,10 +91,10 @@ Options:
 ### Buffering
 
 Compiled solvers write to a pipe in buffered chunks rather than line by
-line. On Linux and macOS, `optone run` gives the command a pseudo-terminal so
+line. On Linux and macOS, `kktone run` gives the command a pseudo-terminal so
 lines arrive as they are printed. On Windows, and with a plain `|` pipe,
 output can arrive in bursts. The pacing spreads a burst back out, so you hear
-every iteration, just a little late. For Python scripts, `optone run` sets
+every iteration, just a little late. For Python scripts, `kktone run` sets
 `PYTHONUNBUFFERED`. Use `python -u` when piping. Following a log file with
 `--follow` also works for solvers that write to a file, such as pyoptsparse's
 `SNOPT_print.out` or IPOPT's `output_file`.
@@ -99,7 +102,7 @@ every iteration, just a little late. For Python scripts, `optone run` sets
 ### From Python
 
 ```python
-from optone import Sonifier
+from kktone import Sonifier
 
 with Sonifier(feas_tol=1e-6, opt_tol=1e-6) as tone:
     for viol, kkt in history:
@@ -119,7 +122,7 @@ pixi run hs071-uno
 
 ## Samples
 
-`src/optone/samples/` holds the logs `optone demo` plays:
+`src/kktone/samples/` holds the logs `kktone demo` plays:
 
 - `ipopt.log`: a real IPOPT run (a dymos collocation problem, 530 iterations).
 - `uno.log`: a real Uno run (HS071, filterslp preset).

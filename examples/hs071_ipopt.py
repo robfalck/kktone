@@ -1,6 +1,6 @@
 """Hock-Schittkowski problem 71 with IPOPT, through cyipopt.
 
-optone run -- python examples/hs071_ipopt.py
+kktone run -- python examples/hs071_ipopt.py
 """
 
 import cyipopt

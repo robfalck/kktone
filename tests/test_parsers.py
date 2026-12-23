@@ -2,7 +2,7 @@ from importlib import resources
 
 import pytest
 
-from optone.parsers import Iterate, Termination, make_parser
+from kktone.parsers import Iterate, Termination, make_parser
 
 
 def events(solver, text):
@@ -12,7 +12,7 @@ def events(solver, text):
 
 
 def sample(name):
-    return resources.files("optone.samples").joinpath(f"{name}.log").read_text()
+    return resources.files("kktone.samples").joinpath(f"{name}.log").read_text()
 
 
 @pytest.mark.parametrize("solver", ["ipopt", "snopt", "uno"])

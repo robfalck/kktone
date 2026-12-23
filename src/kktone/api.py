@@ -1,8 +1,8 @@
-"""Use optone from Python, without parsing any output.
+"""Use kktone from Python, without parsing any output.
 
 Example
 -------
->>> from optone import Sonifier
+>>> from kktone import Sonifier
 >>> with Sonifier(feas_tol=1e-6, opt_tol=1e-6) as tone:   # doctest: +SKIP
 ...     for k in range(n_iter):
 ...         tone.update(feasibility=viol[k], optimality=kkt[k])

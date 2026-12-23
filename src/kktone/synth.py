@@ -1,4 +1,4 @@
-"""A small additive synthesizer that glides toward :class:`~optone.mapping.Targets`.
+"""A small additive synthesizer that glides toward :class:`~kktone.mapping.Targets`.
 
 It renders mono float32 blocks on demand, so the same engine feeds a live
 audio callback and an offline WAV render.

@@ -1,4 +1,4 @@
-"""optone: listen to an optimizer converge."""
+"""kktone: listen to an optimizer converge."""
 
 from .api import Sonifier
 from .mapping import Mapper, Targets

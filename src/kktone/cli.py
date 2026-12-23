@@ -1,12 +1,12 @@
-"""Command line: ``optone``, ``optone run``, ``optone demo``.
+"""Command line: ``kktone``, ``kktone run``, ``kktone demo``.
 
 ::
 
-    python my_opt.py | optone            # listen to piped output
-    optone IPOPT.out                     # replay a finished log
-    optone --follow SNOPT_print.out      # listen to a log file as it is written
-    optone run -- python my_opt.py       # run a command and listen to it
-    optone demo uno                      # replay a bundled sample
+    python my_opt.py | kktone            # listen to piped output
+    kktone IPOPT.out                     # replay a finished log
+    kktone --follow SNOPT_print.out      # listen to a log file as it is written
+    kktone run -- python my_opt.py       # run a command and listen to it
+    kktone demo uno                      # replay a bundled sample
 """
 
 from __future__ import annotations
@@ -70,7 +70,7 @@ def _perform(lines: Iterable[str], args) -> int | None:
     try:
         performer = _performer(args)
     except AudioUnavailable as err:
-        print(f"optone: {err}", file=sys.stderr)
+        print(f"kktone: {err}", file=sys.stderr)
         return 2
     status = None
     aborted = False
@@ -88,7 +88,7 @@ def _perform(lines: Iterable[str], args) -> int | None:
     finally:
         performer.close(abort=aborted)
     if args.wav and not args.quiet:
-        print(f"optone: wrote {args.wav}", file=sys.stderr)
+        print(f"kktone: wrote {args.wav}", file=sys.stderr)
     return status
 
 
@@ -193,19 +193,19 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.reconfigure(errors="replace")
 
     if argv[:1] == ["demo"]:
-        p = argparse.ArgumentParser(prog="optone demo", description="Replay a bundled solver log.")
+        p = argparse.ArgumentParser(prog="kktone demo", description="Replay a bundled solver log.")
         p.add_argument("sample", choices=list(PARSERS), help="which solver's log to play")
         _add_sound_options(p)
         args = p.parse_args(argv[1:])
-        text = resources.files("optone.samples").joinpath(f"{args.sample}.log").read_text()
+        text = resources.files("kktone.samples").joinpath(f"{args.sample}.log").read_text()
         args.solver = args.sample
         return _perform(text.splitlines(keepends=True), args) or 0
 
     if argv[:1] == ["run"]:
         p = argparse.ArgumentParser(
-            prog="optone run",
+            prog="kktone run",
             description="Run a command and listen to its output.",
-            usage="optone run [options] -- command [args ...]",
+            usage="kktone run [options] -- command [args ...]",
         )
         _add_sound_options(p)
         p.add_argument("command", nargs=argparse.REMAINDER)
@@ -217,17 +217,17 @@ def main(argv: list[str] | None = None) -> int:
         try:
             status = _perform(command, args)
         except FileNotFoundError:
-            print(f"optone: command not found: {cmd[0]}", file=sys.stderr)
+            print(f"kktone: command not found: {cmd[0]}", file=sys.stderr)
             return 127
-        # Exit as the command did, so `optone run` can stand in for it in scripts.
+        # Exit as the command did, so `kktone run` can stand in for it in scripts.
         if status == 130 or command.returncode is None:
             return status or 0
         return command.returncode
 
     p = argparse.ArgumentParser(
-        prog="optone",
+        prog="kktone",
         description="Listen to an optimizer converge. Pipe solver output in, or name a log file.",
-        epilog="Subcommands: 'optone run -- CMD' runs a command; 'optone demo {ipopt,snopt,uno}' "
+        epilog="Subcommands: 'kktone run -- CMD' runs a command; 'kktone demo {ipopt,snopt,uno}' "
         "replays a bundled log.",
     )
     p.add_argument("file", nargs="?", help="a solver log (default: standard input)")
