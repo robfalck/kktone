@@ -1,6 +1,7 @@
 import wave
 
 import numpy as np
+import pytest
 
 from kktone.cli import main
 from kktone.mapping import FIFTH, LOCK, ROOT, Mapper
@@ -127,3 +128,30 @@ def test_ctrl_c_cuts_live_playback_short(monkeypatch):
     t0 = time.perf_counter()
     assert main(["demo", "ipopt", "--pace", "1.0", "-q"]) == 130
     assert time.perf_counter() - t0 < 3.0
+
+
+def _tail_peak(path, seconds=0.05):
+    with wave.open(str(path)) as w:
+        a = np.frombuffer(w.readframes(w.getnframes()), "<i2")
+        return np.abs(a[-int(seconds * w.getframerate()) :]).max(), np.abs(a).max()
+
+
+IPOPT_LOG = (
+    "iter    objective    inf_pr   inf_du lg(mu)  ||d||  lg(rg) alpha_du alpha_pr  ls\n"
+    "   0  1.0e+00 1.00e+00 1.00e+00   0.0 0.00e+00    -  0.00e+00 0.00e+00   0\n"
+    "   1  1.0e+00 1.00e-01 1.00e-01   0.0 0.00e+00    -  0.00e+00 0.00e+00   0\n"
+)
+
+
+
+@pytest.mark.parametrize(
+    "ending",
+    ["EXIT: Optimal Solution Found.\n", "EXIT: Maximum Number of Iterations Exceeded.\n", ""],
+)
+def test_every_ending_fades_to_silence(tmp_path, ending):
+    log = tmp_path / "run.out"
+    log.write_text(IPOPT_LOG + ending)
+    wav = tmp_path / "run.wav"
+    main([str(log), "--wav", str(wav), "-q"])
+    tail, peak = _tail_peak(wav)
+    assert peak > 1000 and tail == 0

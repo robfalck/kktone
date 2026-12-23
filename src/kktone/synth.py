@@ -77,6 +77,10 @@ class Synth:
         self._cur = cur
         # Pitch glides geometrically so slides sound even across octaves.
         cur["freq"] = prev["freq"] * (goal["freq"] / prev["freq"]) ** alpha
+        # Gain moves on a straight line, a full swing per glide time, so a fade
+        # reaches silence instead of only approaching it.
+        step = n / max(target.glide * self.sr, 1.0)
+        cur["gain"] = prev["gain"] + np.clip(goal["gain"] - prev["gain"], -step, step)
 
         ramp = (np.arange(1, n + 1) / n)[None, :]
 
@@ -119,5 +123,6 @@ class Synth:
             out += 0.07 * env * np.sin(TWO_PI * tk[0] * (t + t0))
             tk[1] += n
 
-        out *= interp("gain")[0] * self.volume
+        # Squaring the linear ramp makes the fade sound even to the ear.
+        out *= interp("gain")[0] ** 2 * self.volume
         return np.tanh(out).astype(np.float32)
