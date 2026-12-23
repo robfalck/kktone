@@ -22,7 +22,7 @@ build-backend = "hatchling.build"
 [project]
 name = "kktone"
 dynamic = ["version"]
-description = "Listen to an optimizer converge."
+description = "Listen to an optimizer converge"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
