@@ -2,7 +2,8 @@ from importlib import resources
 
 import pytest
 
-from kktone.parsers import Iterate, Termination, make_parser
+from kktone.cli import samples
+from kktone.parsers import PARSERS, Iterate, Termination, make_parser
 
 
 def events(solver, text):
@@ -15,19 +16,55 @@ def sample(name):
     return resources.files("kktone.samples").joinpath(f"{name}.log").read_text()
 
 
-@pytest.mark.parametrize("solver", ["ipopt", "snopt", "uno"])
+SAMPLES = samples()
+
+
+def solver_of(sample_name):
+    """Samples are named ``<solver>`` or ``<solver>-<variant>``."""
+    return sample_name.split("-")[0]
+
+
+def test_every_solver_has_a_sample():
+    assert {solver_of(s) for s in SAMPLES} == set(PARSERS)
+
+
+@pytest.mark.parametrize("name", SAMPLES)
 @pytest.mark.parametrize("mode", ["explicit", "auto"])
-def test_samples_parse_to_iterations_then_success(solver, mode):
-    evs, _ = events(solver if mode == "explicit" else "auto", sample(solver))
+def test_samples_parse_to_iterations_then_one_termination(name, mode):
+    solver = solver_of(name)
+    evs, _ = events(solver if mode == "explicit" else "auto", sample(name))
     its = [e for e in evs if isinstance(e, Iterate)]
     terms = [e for e in evs if isinstance(e, Termination)]
-    assert len(its) > 20
+    assert len(its) >= 10
     assert all(e.solver == solver for e in its)
-    assert len(terms) == 1 and terms[0].success
-    assert isinstance(evs[-1], Termination)
-    # Converged at the end, far from it at the start.
-    assert its[-1].feasibility < its[0].feasibility
-    assert its[-1].optimality < its[0].optimality
+    assert len(terms) == 1 and isinstance(evs[-1], Termination)
+    failing = "infeasible" in name
+    assert terms[0].success is not failing
+    if failing:
+        assert any(e.restoration for e in its)
+    else:
+        # Converged at the end, far from it at the start.
+        assert its[-1].feasibility < its[0].feasibility
+        assert its[-1].optimality < its[0].optimality
+
+
+@pytest.mark.parametrize(
+    "parser_name, name",
+    [(p, s) for p in PARSERS for s in SAMPLES if solver_of(s) != p],
+)
+def test_parsers_ignore_other_solvers_logs(parser_name, name):
+    """No parser may claim a line of another solver's log.
+
+    This is what keeps auto-detection safe as parsers are added: a new parser
+    is run over every existing sample, and the existing parsers over its.
+    """
+    parser = make_parser(parser_name)
+    claimed = [
+        (number, line.rstrip())
+        for number, line in enumerate(sample(name).splitlines(keepends=True), 1)
+        if parser.feed(line) is not None or parser.active
+    ]
+    assert claimed == [], f"{parser_name} claimed lines of {name}.log: {claimed[:3]}"
 
 
 IPOPT = """\
@@ -103,3 +140,23 @@ def test_snopt_columns_parens_minor_log_and_failure():
 def test_unknown_solver():
     with pytest.raises(ValueError):
         make_parser("knitro")
+
+
+@pytest.mark.parametrize(
+    "solution, success",
+    [("Feasible KKT point", True), ("Infeasible stationary point", False)],
+)
+def test_uno_success_needs_a_feasible_kkt_point(solution, success):
+    text = UNO.replace("Optimization status:\t\t\tIteration limit\n", "")
+    text += f"Optimization status:\t\t\tSuccess\nSolution status:\t\t\t{solution}\n"
+    *_, term = events("uno", text)[0]
+    assert term.success is success and term.message == solution
+
+
+def test_uno_skips_the_placeholder_row_at_a_phase_switch():
+    text = UNO.replace(
+        " 1       FEAS",
+        " 7       OPT    1.9600e+01   -         -          -          0.02s    small step\n 1       FEAS",
+    )
+    its = [e for e in events("uno", text)[0] if isinstance(e, Iterate)]
+    assert [i.iteration for i in its] == [0, 1]

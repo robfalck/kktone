@@ -1,0 +1,43 @@
+User options:
+preset = ipopt
+
+Model Python model has 4 variables, 2 constraints (1 equality, 1 inequality)
+Problem class: NLP
+- Allocating optimality (original) method: picking a barrier method
+Running MUMPS v5.9.1
+- Allocating feasibility method: picking a barrier method
+Running MUMPS v5.9.1
+
+ Iter    Phase  Objective    Infeas    Statio     Compl      Time     Status        
+ 0       OPT    2.2995e+02   4.20e+01  8.046e+00  3.754e+02  0.02s    initial point 
+ 1       OPT    2.2833e+02   4.16e+01  8.050e+00  3.719e+02  0.02s    :) (h-type)   
+ 2       OPT    1.9829e+02   2.45e+01  7.810e+01  1.971e+02  0.02s    :) (h-type)   
+ 3       OPT    1.9774e+02   2.43e+01  1.292e+02  1.846e+02  0.02s    :) (h-type)   
+ 4       OPT    1.9710e+02   2.41e+01  2.725e+02  4.682e+00  0.02s    :) (h-type)   
+ 5       OPT    1.9602e+02   2.40e+01  2.738e+02  4.634e-02  0.02s    :) (h-type)   
+ 6       OPT    1.9600e+02   2.40e+01  2.750e+02  6.052e-04  0.02s    :) (h-type)   
+ 7       OPT    1.9600e+02   -         -          -          0.02s    small step length
+ 7       FEAS   1.9950e+02   2.48e+01  1.853e+00  6.566e+00  0.02s    :) (f-type)   
+ 8       FEAS   1.9603e+02   2.40e+01  1.816e-02  6.583e-02  0.02s    :) (h-type)   
+ Iter    Phase  Objective    Infeas    Statio     Compl      Time     Status        
+ 9       FEAS   1.9600e+02   2.40e+01  1.210e-06  4.297e-05  0.02s    :) (h-type)   
+ 10      FEAS   1.9600e+02   2.40e+01  2.024e-12  2.343e-09  0.02s    :) (h-type)   
+
+Uno 2.9.3 (LS Waechter-filter restoration primal-dual interior-point method with exact Hessian and primal-dual inertia correction)
+Wed Dec 23 07:20:29 2026
+
+Optimization status:			Success
+Solution status:			Infeasible stationary point
+Objective value:			196
+Primal infeasibility:			24
+Stationarity residual:			5.205259e-11
+Complementarity residual:		6.832737e-08
+Iterations:				10
+CPU time:				0.0193291s
+Objective evaluations:			13
+Constraints evaluations:		13
+Objective gradient evaluations:		11
+Jacobian evaluations:			11
+Hessian evaluations:			11
+Number of subproblems solved:		11
+x = [3.99999996 3.99999996 3.99999996 3.99999996]

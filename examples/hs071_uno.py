@@ -1,9 +1,10 @@
 """Hock-Schittkowski problem 71 with Uno, through unopy.
 
-    kktone run -- python examples/hs071_uno.py [preset]
+    kktone run -- python examples/hs071_uno.py [preset] [--infeasible]
 
 ``preset`` is a Uno preset such as ``ipopt``, ``filtersqp`` or ``filterslp``
-(default ``filtersqp``).
+(default ``filtersqp``). ``--infeasible`` raises every lower bound to 4, so the
+sum of squares is at least 64 but must equal 40, and Uno cannot succeed.
 """
 
 import sys
@@ -11,10 +12,12 @@ import sys
 import numpy as np
 import unopy
 
-preset = sys.argv[1] if len(sys.argv) > 1 else "filtersqp"
+args = [a for a in sys.argv[1:] if a != "--infeasible"]
+preset = args[0] if args else "filtersqp"
+LOWER = 4.0 if "--infeasible" in sys.argv[1:] else 1.0
 
 model = unopy.Model(
-    unopy.PROBLEM_NONLINEAR, 4, np.ones(4), np.full(4, 5.0), unopy.ZERO_BASED_INDEXING
+    unopy.PROBLEM_NONLINEAR, 4, np.full(4, LOWER), np.full(4, 5.0), unopy.ZERO_BASED_INDEXING
 )
 
 
@@ -65,7 +68,7 @@ model.set_constraints(
     2, constraints, np.array([25.0, 40.0]), np.array([1e20, 40.0]), 8, J_ROWS, J_COLS, jacobian
 )
 model.set_lagrangian_hessian(10, unopy.LOWER_TRIANGLE, H_ROWS, H_COLS, hessian)
-model.set_initial_primal_iterate(np.array([1.0, 5.0, 5.0, 1.0]))
+model.set_initial_primal_iterate(np.clip([1.0, 5.0, 5.0, 1.0], LOWER, 5.0))
 
 solver = unopy.UnoSolver()
 solver.set_preset(preset)

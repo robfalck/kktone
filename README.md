@@ -76,7 +76,7 @@ python my_optimization.py | kktone          # listen to piped output
 kktone run -- python my_optimization.py     # run a command and listen
 kktone IPOPT.out                            # replay a finished log
 kktone --follow SNOPT_print.out             # listen while a log is written
-kktone demo {ipopt,snopt,uno}               # replay a bundled log
+kktone demo uno-infeasible                  # replay a bundled log
 kktone IPOPT.out --wav ipopt.wav            # render to a WAV file instead
 ```
 
@@ -130,15 +130,35 @@ pixi run hs071-ipopt
 pixi run hs071-uno
 ```
 
+Add `--infeasible` to hear a failure. It raises every lower bound to 4, so the
+sum of squares is at least 64 but must equal 40. IPOPT falls into its
+restoration phase and stops at a point of local infeasibility:
+
+```
+pixi run kktone run -- python examples/hs071_ipopt.py --infeasible
+pixi run kktone run -- python examples/hs071_uno.py ipopt --infeasible
+```
+
 ## Samples
 
-`src/kktone/samples/` holds the logs `kktone demo` plays:
+`src/kktone/samples/` holds the logs `kktone demo` plays. When `--pace` is
+not given, a demo stretches short logs to at least 3 seconds.
 
-- `ipopt.log`: a real IPOPT run (a dymos collocation problem, 530 iterations).
-- `uno.log`: a real Uno run (HS071, filterslp preset).
-- `snopt.log`: **synthetic**. It was written in SNOPT 7's major-iteration log
-  format to exercise the parser, because no SNOPT run was at hand. Replace it
-  with a real `SNOPT_print.out` excerpt.
+| Sample | Run | Ends |
+|---|---|---|
+| `ipopt` | real IPOPT, a dymos collocation problem, 530 iterations | success |
+| `ipopt-infeasible` | real IPOPT, infeasible HS071, 12 iterations, 6 in restoration | failure: local infeasibility |
+| `uno` | real Uno, HS071, filterslp preset, 44 iterations | success |
+| `uno-infeasible` | real Uno, infeasible HS071, ipopt preset, 11 iterations, 4 in the feasibility phase | failure: infeasible stationary point |
+| `snopt` | **synthetic**, see below | success |
+
+`snopt.log` was written in SNOPT 7's major-iteration log format to exercise
+the parser, because no SNOPT run was at hand. Replace it with a real
+`SNOPT_print.out` excerpt.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), including how to add a solver.
 
 ## License
 

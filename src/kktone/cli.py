@@ -20,11 +20,20 @@ from collections.abc import Iterable, Iterator
 from importlib import resources
 
 from .mapping import Mapper, parse_voices
-from .parsers import PARSERS, Termination, make_parser
+from .parsers import PARSERS, Iterate, Termination, make_parser
 from .player import AudioUnavailable, LivePerformer, Performer, WavPerformer
 from .synth import Synth
 
 SOLVERS = ["auto", *PARSERS]
+#: Least seconds of iterations a demo plays when --pace is not given.
+DEMO_SECONDS = 3.0
+DEFAULT_PACE = 0.06
+
+
+def samples() -> list[str]:
+    """Names of the bundled logs: ``<solver>`` or ``<solver>-<variant>``."""
+    files = resources.files("kktone.samples").iterdir()
+    return sorted(f.name[: -len(".log")] for f in files if f.name.endswith(".log"))
 
 
 def _add_sound_options(p: argparse.ArgumentParser) -> None:
@@ -35,9 +44,9 @@ def _add_sound_options(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--pace",
         type=float,
-        default=0.06,
+        default=None,
         metavar="S",
-        help="least seconds each iteration sounds (default 0.06)",
+        help="least seconds each iteration sounds (default 0.06; demos stretch short logs)",
     )
     p.add_argument("--feas-tol", type=float, help="feasibility tolerance (default: from solver)")
     p.add_argument("--opt-tol", type=float, help="optimality tolerance (default: from solver)")
@@ -69,7 +78,8 @@ def _performer(args) -> Performer:
         base_freq=args.base, feas_tol=args.feas_tol, opt_tol=args.opt_tol, voices=args.only
     )
     synth = Synth(volume=args.volume)
-    kwargs = dict(pace=args.pace, ticks=not args.no_ticks)
+    pace = DEFAULT_PACE if args.pace is None else args.pace
+    kwargs = dict(pace=pace, ticks=not args.no_ticks)
     if args.wav:
         return WavPerformer(mapper, synth, path=args.wav, **kwargs)
     device = int(args.device) if args.device and args.device.isdigit() else args.device
@@ -212,12 +222,17 @@ def main(argv: list[str] | None = None) -> int:
 
     if argv[:1] == ["demo"]:
         p = argparse.ArgumentParser(prog="kktone demo", description="Replay a bundled solver log.")
-        p.add_argument("sample", choices=list(PARSERS), help="which solver's log to play")
+        p.add_argument("sample", choices=samples(), help="which bundled log to play")
         _add_sound_options(p)
         args = p.parse_args(argv[1:])
         text = resources.files("kktone.samples").joinpath(f"{args.sample}.log").read_text()
-        args.solver = args.sample
-        return _perform(text.splitlines(keepends=True), args) or 0
+        args.solver = args.sample.split("-")[0]
+        lines = text.splitlines(keepends=True)
+        if args.pace is None:
+            parser = make_parser(args.solver)
+            n = sum(isinstance(parser.feed(line), Iterate) for line in lines)
+            args.pace = max(DEFAULT_PACE, DEMO_SECONDS / max(n, 1))
+        return _perform(lines, args) or 0
 
     if argv[:1] == ["run"]:
         p = argparse.ArgumentParser(
@@ -245,7 +260,7 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
         prog="kktone",
         description="Listen to an optimizer converge. Pipe solver output in, or name a log file.",
-        epilog="Subcommands: 'kktone run -- CMD' runs a command; 'kktone demo {ipopt,snopt,uno}' "
+        epilog="Subcommands: 'kktone run -- CMD' runs a command; 'kktone demo SAMPLE' "
         "replays a bundled log.",
     )
     p.add_argument("file", nargs="?", help="a solver log (default: standard input)")

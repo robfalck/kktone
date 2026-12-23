@@ -126,6 +126,11 @@ class UnoParser(Parser):
     columns still parse. ``Infeas`` is feasibility, ``Statio`` optimality and
     ``Compl`` complementarity; phase ``FEAS`` is the feasibility restoration
     phase.
+
+    Uno reports ``Optimization status: Success`` whenever its algorithm ended
+    normally, including at an infeasible stationary point; whether the point
+    solves the problem is on the ``Solution status`` line that follows. Only a
+    feasible KKT point counts as success.
     """
 
     name = "uno"
@@ -133,12 +138,14 @@ class UnoParser(Parser):
 
     _header = re.compile(r"^\s*Iter\s+Phase\s+")
     _status = re.compile(r"^\s*Optimization status:\s*(.*?)\s*$")
+    _solution = re.compile(r"^\s*Solution status:\s*(.*?)\s*$")
     _tol = re.compile(rf"^\s*(primal_tolerance|tolerance)\s*=\s*({_NUM})")
     _dual_tol = re.compile(rf"^\s*dual_tolerance\s*=\s*({_NUM})")
 
     def __init__(self):
         super().__init__()
         self.columns: dict[str, int] = {}
+        self._optimization_status: str | None = None
 
     def _feed(self, line):
         if m := self._tol.match(line):
@@ -156,8 +163,15 @@ class UnoParser(Parser):
             self.active = {"iter", "infeas", "statio"} <= self.columns.keys()
             return None
         if m := self._status.match(line):
-            msg = m.group(1)
-            return Termination(self.name, msg.lower() == "success", msg)
+            status = m.group(1)
+            if status.lower() != "success":
+                return Termination(self.name, False, status)
+            self._optimization_status = status  # wait for the solution status
+            return None
+        if self._optimization_status and (m := self._solution.match(line)):
+            self._optimization_status = None
+            solution = m.group(1)
+            return Termination(self.name, solution.lower() == "feasible kkt point", solution)
         if not self.active:
             return None
         tokens = line.split()
@@ -170,7 +184,8 @@ class UnoParser(Parser):
             return to_float(tokens[i]) if i is not None and i < len(tokens) else None
 
         feas, opt = get("infeas"), get("statio")
-        if feas is None or opt is None:
+        # Uno prints "-" in place of values on the row where it switches phase.
+        if feas is None or opt is None or math.isnan(feas) or math.isnan(opt):
             return None
         phase_i = col.get("phase")
         phase = tokens[phase_i] if phase_i is not None and phase_i < len(tokens) else ""
