@@ -40,6 +40,15 @@ stationarity and complementarity) are what you hear.
 - **Termination**: on success the chord resolves and rings out. On failure
   it sags, sours and fades.
 
+To learn the voices, play each measure on its own. With `--only`, the climb
+in pitch and the lock follow only the measures you hear:
+
+```
+kktone demo ipopt --only primal     # feasibility alone
+kktone demo ipopt --only dual       # optimality alone
+kktone demo ipopt                   # both together
+```
+
 Each iteration sounds for at least `--pace` seconds (0.06 by default). A
 solver that prints a hundred iterations in a millisecond is still heard as a
 hundred steps. A slower solver is heard at its own speed.
@@ -84,6 +93,7 @@ Options:
 | `--feas-tol`, `--opt-tol` | tolerances; by default read from the solver's output, else the solver's defaults |
 | `--base HZ` | starting root pitch (196 Hz, a G) |
 | `--volume` | 0 to 1 |
+| `--only VOICES` | play only some measures: `feasibility` (or `primal`), `optimality` (or `dual`), `complementarity` (or `compl`), comma-separated |
 | `--no-ticks` | no per-iteration blip |
 | `--wav PATH` | render offline instead of playing |
 | `--device` | sounddevice output device |

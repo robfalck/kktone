@@ -154,3 +154,27 @@ def test_every_ending_fades_to_silence(tmp_path, ending):
     main([str(log), "--wav", str(wav), "-q"])
     tail, peak = _tail_peak(wav)
     assert peak > 1000 and tail == 0
+
+
+def test_only_one_voice_sounds_and_follows_its_own_measure():
+    from kktone.mapping import parse_voices
+
+    primal = Mapper(voices=parse_voices("primal"))
+    primal.iterate(it(1.0, 1.0))
+    t = primal.iterate(it(1e-7, 1e-2))  # feasible, not yet optimal
+    assert t.amp[ROOT] > 0 and t.amp[FIFTH] == 0
+    assert t.amp[LOCK] > 0  # locked on feasibility alone
+    ring = primal.cadence(Termination("ipopt", True, ""))[0][0]
+    assert ring.amp[ROOT] > 0 and ring.amp[FIFTH] == 0
+
+    dual = Mapper(voices=parse_voices("dual"))
+    dual.iterate(it(1.0, 1.0))
+    t = dual.iterate(it(1e-7, 1e-2))
+    assert t.amp[ROOT] == 0 and t.amp[FIFTH] > 0 and t.amp[LOCK] == 0
+
+
+def test_only_rejects_unknown_voices(tmp_path, capsys):
+    with pytest.raises(SystemExit) as exc:
+        main(["demo", "uno", "--only", "slack", "--wav", str(tmp_path / "x.wav")])
+    assert exc.value.code == 2
+    assert "unknown voice" in capsys.readouterr().err

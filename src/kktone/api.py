@@ -28,6 +28,8 @@ class Sonifier:
         Render into this WAV file instead of playing live.
     pace
         Least time each update sounds, in seconds.
+    voices
+        Measures to play, such as ``{"feasibility"}``; ``None`` plays them all.
     volume, base_freq, ticks
         As for the command line.
     """
@@ -41,9 +43,10 @@ class Sonifier:
         volume: float = 0.5,
         base_freq: float = 196.0,
         ticks: bool = True,
+        voices: set[str] | None = None,
     ):
         self._tol = Tolerances(feas_tol, opt_tol)
-        mapper = Mapper(base_freq=base_freq)
+        mapper = Mapper(base_freq=base_freq, voices=frozenset(voices) if voices else None)
         synth = Synth(volume=volume)
         if wav:
             self.performer: Performer = WavPerformer(

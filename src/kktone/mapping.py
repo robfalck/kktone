@@ -35,6 +35,34 @@ from .parsers import PARSERS, Iterate, Termination, Tolerances
 N_VOICES = 4
 ROOT, FIFTH, THIRD, LOCK = range(N_VOICES)
 
+#: The measures, which can be played alone or in any combination.
+VOICES = ("feasibility", "optimality", "complementarity")
+#: Other names a measure goes by.
+VOICE_ALIASES = {
+    "feasibility": "feasibility",
+    "feas": "feasibility",
+    "primal": "feasibility",
+    "optimality": "optimality",
+    "opt": "optimality",
+    "dual": "optimality",
+    "stationarity": "optimality",
+    "complementarity": "complementarity",
+    "compl": "complementarity",
+}
+
+
+def parse_voices(text: str) -> frozenset[str]:
+    """Turn ``"primal,dual"`` and the like into a set of measure names."""
+    names = set()
+    for word in text.split(","):
+        word = word.strip().lower()
+        if word not in VOICE_ALIASES:
+            raise ValueError(
+                f"unknown voice {word!r}; choose from {', '.join(sorted(VOICE_ALIASES))}"
+            )
+        names.add(VOICE_ALIASES[word])
+    return frozenset(names)
+
 
 @dataclass
 class Targets:
@@ -87,6 +115,10 @@ class Mapper:
         How far out of tune a voice is with no progress.
     feas_tol, opt_tol
         Tolerances that override the solver's own and the defaults.
+    voices
+        Measures to play, from :data:`VOICES`; ``None`` plays them all. With a
+        subset, the climb in pitch and the lock follow only those measures,
+        so each can be heard on its own.
     """
 
     base_freq: float = 196.0
@@ -94,6 +126,7 @@ class Mapper:
     detune_cents: float = 80.0
     feas_tol: float | None = None
     opt_tol: float | None = None
+    voices: frozenset[str] | None = None
 
     def __post_init__(self):
         self.feas = Progress()
@@ -115,7 +148,13 @@ class Mapper:
         c_o = self.opt.update(it.optimality, tol.optimality)
         c_c = self.compl.update(it.complementarity, tol.optimality)
         progresses = [c for c in (c_f, c_o, c_c) if c is not None]
-        overall = min(progresses)
+        heard = [
+            c
+            for name, c in zip(VOICES, (c_f, c_o, c_c), strict=True)
+            if c is not None and self._plays(name)
+        ]
+        # If the solver doesn't report any measure that was asked for, follow them all.
+        overall = min(heard or progresses)
         locked = overall >= 1.0
 
         t = Targets()
@@ -135,9 +174,15 @@ class Mapper:
         voice(FIFTH, c_o, 1.5, +1.0, 0.24)
         if c_c is not None:
             voice(THIRD, c_c, 1.25, -1.0, 0.16)
-        if it.restoration:
+        if it.restoration and self._plays("feasibility"):
             voice(THIRD, min(progresses), 1.2, 0.0, 0.20)
             t.rough[THIRD] = max(t.rough[THIRD], 0.3)
+        if not self._plays("feasibility"):
+            t.amp[ROOT] = 0.0
+        if not self._plays("optimality"):
+            t.amp[FIFTH] = 0.0
+        if not (self._plays("complementarity") or (it.restoration and self._plays("feasibility"))):
+            t.amp[THIRD] = 0.0
         if locked:
             voice(LOCK, 1.0, 2.0, 0.0, 0.18)
         else:
@@ -147,6 +192,21 @@ class Mapper:
         t.noise = 0.035 * (1.0 - overall) ** 1.5
         self.last = t
         return t
+
+    def _plays(self, name: str) -> bool:
+        return self.voices is None or name in self.voices
+
+    def _mask(self) -> np.ndarray:
+        """Per-slot 1 or 0: which voices sound in the closing cadence."""
+        return np.array(
+            [
+                self._plays("feasibility"),
+                self._plays("optimality"),
+                self._plays("complementarity"),
+                True,
+            ],
+            float,
+        )
 
     def tick_freq(self) -> float:
         """Pitch of the per-iteration blip: two octaves above the current root."""
@@ -159,7 +219,7 @@ class Mapper:
             ring = Targets(glide=0.12)
             ratios = np.array([1.0, 1.5, 1.25, 2.0])
             ring.freq[:] = root * ratios
-            ring.amp[:] = [0.30, 0.24, 0.16, 0.20]
+            ring.amp[:] = np.array([0.30, 0.24, 0.16, 0.20]) * self._mask()
             ring.bright[:] = 0.08
             ring.am_rate[:] = 5.0
             fade = Targets(**{**ring.__dict__, "gain": 0.0, "glide": 1.4})
@@ -168,7 +228,7 @@ class Mapper:
         last = self.last
         sour.freq[:] = last.freq * 2.0 ** (-7.0 / 12.0)
         sour.freq[FIFTH] = last.freq[ROOT] * 2.0 ** (-1.0 / 12.0) * 1.41
-        sour.amp[:] = np.maximum(last.amp, [0.3, 0.24, 0.0, 0.0])
+        sour.amp[:] = np.maximum(last.amp, [0.3, 0.24, 0.0, 0.0]) * self._mask()
         sour.rough[:] = 0.9
         sour.am_rate[:] = 4.0
         sour.bright[:] = 0.6

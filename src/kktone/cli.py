@@ -19,7 +19,7 @@ import time
 from collections.abc import Iterable, Iterator
 from importlib import resources
 
-from .mapping import Mapper
+from .mapping import Mapper, parse_voices
 from .parsers import PARSERS, Termination, make_parser
 from .player import AudioUnavailable, LivePerformer, Performer, WavPerformer
 from .synth import Synth
@@ -45,13 +45,29 @@ def _add_sound_options(p: argparse.ArgumentParser) -> None:
         "--base", type=float, default=196.0, metavar="HZ", help="starting root pitch (default 196)"
     )
     p.add_argument("--volume", type=float, default=0.5, help="0 to 1 (default 0.5)")
+    p.add_argument(
+        "--only",
+        type=_voices,
+        metavar="VOICES",
+        help="play only these measures, comma-separated: feasibility (primal), "
+        "optimality (dual), complementarity (compl)",
+    )
     p.add_argument("--no-ticks", action="store_true", help="no blip on each iteration")
     p.add_argument("--quiet", "-q", action="store_true", help="do not echo the solver output")
     p.add_argument("--device", help="sounddevice output device name or index")
 
 
+def _voices(text: str) -> frozenset[str]:
+    try:
+        return parse_voices(text)
+    except ValueError as err:
+        raise argparse.ArgumentTypeError(str(err)) from None
+
+
 def _performer(args) -> Performer:
-    mapper = Mapper(base_freq=args.base, feas_tol=args.feas_tol, opt_tol=args.opt_tol)
+    mapper = Mapper(
+        base_freq=args.base, feas_tol=args.feas_tol, opt_tol=args.opt_tol, voices=args.only
+    )
     synth = Synth(volume=args.volume)
     kwargs = dict(pace=args.pace, ticks=not args.no_ticks)
     if args.wav:
