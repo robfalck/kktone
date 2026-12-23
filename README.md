@@ -14,15 +14,6 @@ kktone understands **IPOPT**, **SNOPT** and **Uno** output.
 The name is KKT plus tone. The Karush–Kuhn–Tucker conditions (feasibility,
 stationarity and complementarity) are what you hear.
 
-## Hear it
-
-Each video plots a demo's convergence history, with a cursor that follows the
-sound:
-
-- [uno.mp4](docs/media/uno.mp4): Uno solves HS071.
-- [ipopt-infeasible.mp4](docs/media/ipopt-infeasible.mp4): IPOPT fails on an
-  infeasible problem, by way of its restoration phase.
-
 ## Install
 
 kktone is not on PyPI yet. Install it with pip straight from GitHub:
