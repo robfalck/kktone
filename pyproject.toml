@@ -1,0 +1,97 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+# This file is the single source of truth for optone's dependencies, for pip and
+# pixi alike, following om4's layout. Pixi reads [project.dependencies] and
+# [project.optional-dependencies] as PyPI requirements; each optional group
+# becomes a pixi feature of the same name.
+#
+# optone itself needs only numpy and sounddevice. The solvers it listens to are
+# not dependencies of the package: the pixi environment adds them so the
+# examples can run real IPOPT and Uno solves. The single default environment
+# also installs the test and dev extras.
+#
+# - cyipopt (IPOPT) comes from conda-forge, which ships the IPOPT library. It
+#   brings conda-forge's numpy, which then satisfies optone's numpy requirement.
+# - unopy (Uno) is PyPI-only, with wheels for every platform below.
+# - SNOPT is commercial and has no package; optone parses its print files.
+#
+# Run `pixi lock` and commit pixi.lock after changing dependencies.
+
+[project]
+name = "optone"
+dynamic = ["version"]
+description = "Listen to an optimizer converge: feasibility and optimality as harmony."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+authors = [{ name = "Rob Falck" }]
+keywords = ["optimization", "sonification", "ipopt", "snopt", "uno"]
+dependencies = [
+    "numpy",
+    "sounddevice>=0.5",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+dev = ["ruff>=0.15"]
+
+[project.scripts]
+optone = "optone.cli:main"
+
+[tool.hatch.version]
+path = "src/optone/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/optone"]
+
+[tool.pixi.workspace]
+channels = ["conda-forge"]
+platforms = [{ platform = "osx-arm64", macos = "15.0" }, "linux-64", "win-64"]
+exclude-newer = "7d"
+
+[tool.pixi.pypi-dependencies]
+optone = { path = ".", editable = true, extras = ["test", "dev"] }
+# Uno, for the examples. PyPI-only, with wheels for every platform above.
+unopy = "*"
+
+[tool.pixi.dependencies]
+python = "3.13.*"
+# IPOPT, for the examples.
+cyipopt = "*"
+
+[tool.pixi.target.linux-64.dependencies]
+# sounddevice's PyPI wheel bundles PortAudio on Windows and macOS only, and on
+# Linux it looks for a system library. conda-forge's build brings PortAudio and
+# finds it inside the environment.
+python-sounddevice = "*"
+
+[tool.pixi.target.win-64.dependencies]
+# MKL is conda-forge's default BLAS on win-64. It is the wrong choice here:
+# the development machine is AMD, and MKL 2026 crashes on any LAPACK call on
+# win-64 (see dymos4/om4). OpenBLAS 0.3.34 crashes in its AVX2 dgemm kernel, so
+# pin OpenBLAS before 0.3.34, pthreads build. IPOPT's MUMPS calls BLAS/LAPACK.
+libblas = { version = "*", build = "*openblas" }
+libopenblas = { version = "<0.3.34", build = "pthreads*" }
+
+[tool.pixi.tasks]
+test = { cmd = "pytest tests", description = "Run the test suite" }
+lint = { cmd = "ruff check", description = "Lint with ruff" }
+format = { cmd = "ruff format", description = "Reformat with ruff" }
+demo = { cmd = "optone demo", description = "Replay a bundled log: pixi run demo {ipopt,snopt,uno}" }
+hs071-ipopt = { cmd = "optone run -- python examples/hs071_ipopt.py", description = "Solve HS071 with IPOPT and listen" }
+hs071-uno = { cmd = "optone run -- python examples/hs071_uno.py", description = "Solve HS071 with Uno and listen" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+# Test fixtures reproduce solver output verbatim, wide columns included.
+"tests/*" = ["E501"]

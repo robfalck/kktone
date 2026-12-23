@@ -1,0 +1,132 @@
+# optone
+
+Listen to an optimizer converge.
+
+Sorting-algorithm visualizations play a tone for each comparison, so you can
+hear the algorithm work. An AIM-9 Sidewinder's seeker growls in the pilot's
+headset and climbs to a steady tone as it closes on a lock. optone does the
+same for a nonlinear optimizer. Pipe your solver's output through it and
+feasibility and optimality become a chord: sour and growling while the
+solver is far from a solution, in tune and clear as it converges.
+
+optone currently understands **IPOPT**, **SNOPT** and **Uno** output.
+
+## What you hear
+
+| Measure | Voice | Far from tolerance | At tolerance |
+|---|---|---|---|
+| Feasibility (IPOPT `inf_pr`, SNOPT `Feasible`, Uno `Infeas`) | root | detuned flat, growling, buzzy | in tune, steady, pure |
+| Optimality (IPOPT `inf_du`, SNOPT `Optimal`, Uno `Statio`) | fifth (3:2) | detuned sharp, growling, buzzy | in tune, steady, pure |
+| Complementarity (Uno `Compl`) | major third (5:4) | detuned, growling | in tune |
+
+- **Progress** for each measure runs on a log scale from the worst value
+  seen so far to its tolerance.
+- **Detuning**: the root and the fifth are pulled in opposite directions, so
+  an unconverged chord beats and sounds sour. It comes into tune as both
+  measures fall, and you can hear which one is lagging.
+- **Growl**: a deep, fast amplitude flutter and a low noise rumble that slow
+  and fade as the solution closes in. This is the Sidewinder part.
+- **Pitch**: the whole chord climbs up to an octave, following the
+  least-converged measure.
+- **Lock**: once every measure is inside its tolerance, an octave voice joins
+  the in-tune chord.
+- **Restoration**: in IPOPT's restoration phase (`r` iterations) or Uno's
+  `FEAS` phase, a minor third darkens the chord.
+- **Ticks**: a short blip on every iteration, like the comparisons in a
+  sorting visualization.
+- **Termination**: on success the chord resolves and rings out. On failure
+  it sags, sours and fades.
+
+Each iteration sounds for at least `--pace` seconds (0.06 by default). A
+solver that prints a hundred iterations in a millisecond is still heard as a
+hundred steps. A slower solver is heard at its own speed.
+
+## Install
+
+With [pixi](https://pixi.sh). The default environment includes cyipopt and
+unopy for the examples:
+
+```
+pixi install
+pixi run demo uno
+```
+
+Or with pip. optone itself needs only numpy and sounddevice:
+
+```
+pip install -e .
+```
+
+## Use
+
+```
+python my_optimization.py | optone          # listen to piped output
+optone run -- python my_optimization.py     # run a command and listen
+optone IPOPT.out                            # replay a finished log
+optone --follow SNOPT_print.out             # listen while a log is written
+optone demo {ipopt,snopt,uno}               # replay a bundled log
+optone IPOPT.out --wav ipopt.wav            # render to a WAV file instead
+```
+
+The solver output still goes to your terminal (use `-q` to silence it).
+optone exits with 0 if the solver reported success and 1 if it reported a
+failure. `optone run` exits with the command's own status.
+
+Options:
+
+| Option | Meaning |
+|---|---|
+| `--solver {auto,ipopt,snopt,uno}` | output format; detected by default |
+| `--pace S` | least seconds each iteration sounds |
+| `--feas-tol`, `--opt-tol` | tolerances; by default read from the solver's output, else the solver's defaults |
+| `--base HZ` | starting root pitch (196 Hz, a G) |
+| `--volume` | 0 to 1 |
+| `--no-ticks` | no per-iteration blip |
+| `--wav PATH` | render offline instead of playing |
+| `--device` | sounddevice output device |
+
+### Buffering
+
+Compiled solvers write to a pipe in buffered chunks rather than line by
+line. On Linux and macOS, `optone run` gives the command a pseudo-terminal so
+lines arrive as they are printed. On Windows, and with a plain `|` pipe,
+output can arrive in bursts. The pacing spreads a burst back out, so you hear
+every iteration, just a little late. For Python scripts, `optone run` sets
+`PYTHONUNBUFFERED`. Use `python -u` when piping. Following a log file with
+`--follow` also works for solvers that write to a file, such as pyoptsparse's
+`SNOPT_print.out` or IPOPT's `output_file`.
+
+### From Python
+
+```python
+from optone import Sonifier
+
+with Sonifier(feas_tol=1e-6, opt_tol=1e-6) as tone:
+    for viol, kkt in history:
+        tone.update(feasibility=viol, optimality=kkt)
+    tone.finish(success=True)
+```
+
+## Examples
+
+`examples/hs071_ipopt.py` and `examples/hs071_uno.py` solve Hock–Schittkowski
+problem 71 with IPOPT (cyipopt) and Uno (unopy):
+
+```
+pixi run hs071-ipopt
+pixi run hs071-uno
+```
+
+## Samples
+
+`src/optone/samples/` holds the logs `optone demo` plays:
+
+- `ipopt.log`: a real IPOPT run (a dymos collocation problem, 530 iterations).
+- `uno.log`: a real Uno run (HS071, filterslp preset).
+- `snopt.log`: **synthetic**. It was written in SNOPT 7's major-iteration log
+  format to exercise the parser, because no SNOPT run was at hand. Replace it
+  with a real `SNOPT_print.out` excerpt.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

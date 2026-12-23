@@ -1,0 +1,97 @@
+import wave
+
+import numpy as np
+
+from optone.cli import main
+from optone.mapping import FIFTH, LOCK, ROOT, Mapper
+from optone.parsers import Iterate, Termination, Tolerances
+from optone.synth import Synth
+
+
+def it(feas, opt, **kw):
+    return Iterate("ipopt", 0, feas, opt, tolerances=Tolerances(1e-6, 1e-6), **kw)
+
+
+def test_chord_comes_into_tune_and_locks():
+    m = Mapper()
+    far = m.iterate(it(1.0, 1.0))
+    ratio_far = far.freq[FIFTH] / far.freq[ROOT]
+    assert abs(ratio_far - 1.5) > 0.03
+    assert far.rough[ROOT] > 0.5 and far.amp[LOCK] == 0
+
+    near = m.iterate(it(1e-7, 1e-7))
+    assert np.isclose(near.freq[FIFTH] / near.freq[ROOT], 1.5)
+    assert near.rough.max() == 0 and near.amp[LOCK] > 0
+    assert near.freq[ROOT] > far.freq[ROOT]  # the Sidewinder climb
+
+
+def test_lagging_measure_is_the_detuned_one():
+    m = Mapper()
+    m.iterate(it(1.0, 1.0))
+    t = m.iterate(it(1e-7, 1e-2))
+    assert t.rough[ROOT] == 0 and t.rough[FIFTH] > 0
+
+
+def test_cadence_ends_silent():
+    m = Mapper()
+    m.iterate(it(1.0, 1.0))
+    for success in (True, False):
+        gestures = m.cadence(Termination("ipopt", success, ""))
+        assert gestures[-1][0].gain == 0
+
+
+def test_synth_renders_bounded_finite_audio():
+    s = Synth()
+    m = Mapper()
+    s.set_targets(m.iterate(it(1.0, 1.0)))
+    s.tick(800.0)
+    out = np.concatenate([s.render(512) for _ in range(40)])
+    assert out.dtype == np.float32 and np.isfinite(out).all()
+    assert 0.01 < np.abs(out).max() <= 1.0
+
+
+def test_demo_renders_wav(tmp_path, capsys):
+    path = tmp_path / "uno.wav"
+    assert main(["demo", "uno", "--wav", str(path), "-q"]) == 0
+    with wave.open(str(path)) as w:
+        seconds = w.getnframes() / w.getframerate()
+    # 44 iterations at 0.06 s plus the closing cadence.
+    assert 44 * 0.06 < seconds < 44 * 0.06 + 4.0
+
+
+def test_run_passes_through_the_commands_exit_status(tmp_path):
+    import sys
+    from importlib import resources
+
+    log = resources.files("optone.samples").joinpath("ipopt.log")
+    script = tmp_path / "solver.py"
+    script.write_text(f"import sys\nsys.stdout.write(open({str(log)!r}).read())\nsys.exit(3)\n")
+    wav = tmp_path / "run.wav"
+    args = ["run", "--wav", str(wav), "-q", "--pace", "0.001", "--", sys.executable, str(script)]
+    assert main(args) == 3
+    assert wav.exists()
+
+
+def test_run_reports_a_missing_command(tmp_path, capsys):
+    wav = tmp_path / "run.wav"
+    assert main(["run", "--wav", str(wav), "-q", "--", "no-such-solver-optone"]) == 127
+    assert "command not found" in capsys.readouterr().err
+
+
+def test_follow_stops_at_termination(tmp_path):
+    from importlib import resources
+
+    log = tmp_path / "snopt.out"
+    log.write_text(resources.files("optone.samples").joinpath("snopt.log").read_text())
+    wav = tmp_path / "follow.wav"
+    assert main(["--follow", str(log), "--wav", str(wav), "-q", "--pace", "0.001"]) == 0
+
+
+def test_failure_exit_status(tmp_path):
+    log = tmp_path / "fail.out"
+    log.write_text(
+        "iter    objective    inf_pr   inf_du lg(mu)  ||d||  lg(rg) alpha_du alpha_pr  ls\n"
+        "   0  1.0e+00 1.00e+00 1.00e+00   0.0 0.00e+00    -  0.00e+00 0.00e+00   0\n"
+        "EXIT: Maximum Number of Iterations Exceeded.\n"
+    )
+    assert main([str(log), "--wav", str(tmp_path / "f.wav"), "-q"]) == 1

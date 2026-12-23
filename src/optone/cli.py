@@ -1,0 +1,260 @@
+"""Command line: ``optone``, ``optone run``, ``optone demo``.
+
+::
+
+    python my_opt.py | optone            # listen to piped output
+    optone IPOPT.out                     # replay a finished log
+    optone --follow SNOPT_print.out      # listen to a log file as it is written
+    optone run -- python my_opt.py       # run a command and listen to it
+    optone demo uno                      # replay a bundled sample
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import subprocess
+import sys
+import time
+from collections.abc import Iterable, Iterator
+from importlib import resources
+
+from .mapping import Mapper
+from .parsers import PARSERS, Termination, make_parser
+from .player import AudioUnavailable, LivePerformer, Performer, WavPerformer
+from .synth import Synth
+
+SOLVERS = ["auto", *PARSERS]
+
+
+def _add_sound_options(p: argparse.ArgumentParser) -> None:
+    p.add_argument(
+        "--solver", choices=SOLVERS, default="auto", help="output format (default: detect it)"
+    )
+    p.add_argument("--wav", metavar="PATH", help="render to a WAV file instead of playing")
+    p.add_argument(
+        "--pace",
+        type=float,
+        default=0.06,
+        metavar="S",
+        help="least seconds each iteration sounds (default 0.06)",
+    )
+    p.add_argument("--feas-tol", type=float, help="feasibility tolerance (default: from solver)")
+    p.add_argument("--opt-tol", type=float, help="optimality tolerance (default: from solver)")
+    p.add_argument(
+        "--base", type=float, default=196.0, metavar="HZ", help="starting root pitch (default 196)"
+    )
+    p.add_argument("--volume", type=float, default=0.5, help="0 to 1 (default 0.5)")
+    p.add_argument("--no-ticks", action="store_true", help="no blip on each iteration")
+    p.add_argument("--quiet", "-q", action="store_true", help="do not echo the solver output")
+    p.add_argument("--device", help="sounddevice output device name or index")
+
+
+def _performer(args) -> Performer:
+    mapper = Mapper(base_freq=args.base, feas_tol=args.feas_tol, opt_tol=args.opt_tol)
+    synth = Synth(volume=args.volume)
+    kwargs = dict(pace=args.pace, ticks=not args.no_ticks)
+    if args.wav:
+        return WavPerformer(mapper, synth, path=args.wav, **kwargs)
+    device = int(args.device) if args.device and args.device.isdigit() else args.device
+    return LivePerformer(mapper, synth, device=device, **kwargs)
+
+
+def _perform(lines: Iterable[str], args) -> int | None:
+    """Feed lines to a parser and a performer.
+
+    Returns 0 if the solver reported success, 1 if it reported failure, 130 on
+    Ctrl-C, and ``None`` if the output ended without a termination message.
+    """
+    parser = make_parser(args.solver)
+    try:
+        performer = _performer(args)
+    except AudioUnavailable as err:
+        print(f"optone: {err}", file=sys.stderr)
+        return 2
+    status = None
+    aborted = False
+    try:
+        for line in lines:
+            if not args.quiet:
+                sys.stdout.write(line)
+                sys.stdout.flush()
+            event = parser.feed(line)
+            if isinstance(event, Termination):
+                status = 0 if event.success else 1
+            performer.submit(event)
+    except KeyboardInterrupt:
+        status, aborted = 130, True
+    finally:
+        performer.close(abort=aborted)
+    if args.wav and not args.quiet:
+        print(f"optone: wrote {args.wav}", file=sys.stderr)
+    return status
+
+
+def _follow(path: str, poll: float = 0.1) -> Iterator[str]:
+    """Yield lines of a file as they are written, like ``tail -f`` from the start."""
+    while not os.path.exists(path):
+        time.sleep(poll)
+    with open(path, encoding="utf-8", errors="replace", newline="") as f:
+        buf = ""
+        while True:
+            chunk = f.readline()
+            if not chunk:
+                time.sleep(poll)
+                continue
+            buf += chunk
+            if buf.endswith("\n"):
+                yield buf
+                buf = ""
+
+
+def _read_until_done(lines: Iterator[str], parser_probe) -> Iterator[str]:
+    """Stop following once the solver has printed its termination message."""
+    for line in lines:
+        yield line
+        if parser_probe(line):
+            return
+
+
+class _Command:
+    """Runs a command; iterating yields its merged stdout and stderr by line.
+
+    On Linux and macOS the command gets a pseudo-terminal, so compiled solvers
+    print line by line instead of in buffered chunks. On Windows it gets a pipe;
+    Python children are made unbuffered, but a compiled solver may still write
+    in bursts, which the pacing spreads out again. ``returncode`` is set once
+    the output is exhausted.
+    """
+
+    def __init__(self, cmd: list[str]):
+        self.cmd = cmd
+        self.returncode: int | None = None
+
+    def __iter__(self) -> Iterator[str]:
+        env = {**os.environ, "PYTHONUNBUFFERED": "1"}
+        proc = None
+        try:
+            if os.name == "posix":
+                import pty
+
+                master, slave = pty.openpty()
+                try:
+                    proc = subprocess.Popen(
+                        self.cmd, stdout=slave, stderr=slave, stdin=subprocess.DEVNULL, env=env
+                    )
+                finally:
+                    os.close(slave)
+                try:
+                    yield from self._read_pty(master)
+                finally:
+                    os.close(master)
+            else:
+                proc = subprocess.Popen(
+                    self.cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    stdin=subprocess.DEVNULL,
+                    env=env,
+                    text=True,
+                    errors="replace",
+                    bufsize=1,
+                )
+                assert proc.stdout is not None
+                yield from proc.stdout
+            self.returncode = proc.wait()
+        finally:
+            # Interrupted, or the consumer stopped early: don't leave the solver running.
+            if proc is not None and proc.poll() is None:
+                proc.terminate()
+                proc.wait()
+
+    @staticmethod
+    def _read_pty(master: int) -> Iterator[str]:
+        buf = b""
+        while True:
+            try:
+                data = os.read(master, 4096)
+            except OSError:  # EIO once the child closes the terminal
+                data = b""
+            if not data:
+                break
+            buf += data
+            *done, buf = buf.split(b"\n")
+            for raw in done:
+                yield raw.decode(errors="replace").rstrip("\r") + "\n"
+        if buf:
+            yield buf.decode(errors="replace")
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
+
+    if argv[:1] == ["demo"]:
+        p = argparse.ArgumentParser(prog="optone demo", description="Replay a bundled solver log.")
+        p.add_argument("sample", choices=list(PARSERS), help="which solver's log to play")
+        _add_sound_options(p)
+        args = p.parse_args(argv[1:])
+        text = resources.files("optone.samples").joinpath(f"{args.sample}.log").read_text()
+        args.solver = args.sample
+        return _perform(text.splitlines(keepends=True), args) or 0
+
+    if argv[:1] == ["run"]:
+        p = argparse.ArgumentParser(
+            prog="optone run",
+            description="Run a command and listen to its output.",
+            usage="optone run [options] -- command [args ...]",
+        )
+        _add_sound_options(p)
+        p.add_argument("command", nargs=argparse.REMAINDER)
+        args = p.parse_args(argv[1:])
+        cmd = args.command[1:] if args.command[:1] == ["--"] else args.command
+        if not cmd:
+            p.error("give a command to run after --")
+        command = _Command(cmd)
+        try:
+            status = _perform(command, args)
+        except FileNotFoundError:
+            print(f"optone: command not found: {cmd[0]}", file=sys.stderr)
+            return 127
+        # Exit as the command did, so `optone run` can stand in for it in scripts.
+        if status == 130 or command.returncode is None:
+            return status or 0
+        return command.returncode
+
+    p = argparse.ArgumentParser(
+        prog="optone",
+        description="Listen to an optimizer converge. Pipe solver output in, or name a log file.",
+        epilog="Subcommands: 'optone run -- CMD' runs a command; 'optone demo {ipopt,snopt,uno}' "
+        "replays a bundled log.",
+    )
+    p.add_argument("file", nargs="?", help="a solver log (default: standard input)")
+    p.add_argument("--follow", "-f", action="store_true", help="keep reading FILE as it grows")
+    _add_sound_options(p)
+    args = p.parse_args(argv)
+    if args.follow and args.file is None:
+        p.error("--follow needs a FILE")
+
+    if args.file is None:
+        if hasattr(sys.stdin, "reconfigure"):
+            sys.stdin.reconfigure(errors="replace")
+        return _perform(sys.stdin, args) or 0
+    if args.follow:
+        probe = make_parser(args.solver)
+        return (
+            _perform(
+                _read_until_done(
+                    _follow(args.file), lambda line: isinstance(probe.feed(line), Termination)
+                ),
+                args,
+            )
+            or 0
+        )
+    with open(args.file, encoding="utf-8", errors="replace") as f:
+        return _perform(f, args) or 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

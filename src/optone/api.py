@@ -1,0 +1,88 @@
+"""Use optone from Python, without parsing any output.
+
+Example
+-------
+>>> from optone import Sonifier
+>>> with Sonifier(feas_tol=1e-6, opt_tol=1e-6) as tone:   # doctest: +SKIP
+...     for k in range(n_iter):
+...         tone.update(feasibility=viol[k], optimality=kkt[k])
+...     tone.finish(success=True)
+"""
+
+from __future__ import annotations
+
+from .mapping import Mapper
+from .parsers import Iterate, Termination, Tolerances
+from .player import LivePerformer, Performer, WavPerformer
+from .synth import Synth
+
+
+class Sonifier:
+    """Feed convergence measures in directly and hear them.
+
+    Parameters
+    ----------
+    feas_tol, opt_tol
+        The tolerances at which each measure counts as converged.
+    wav
+        Render into this WAV file instead of playing live.
+    pace
+        Least time each update sounds, in seconds.
+    volume, base_freq, ticks
+        As for the command line.
+    """
+
+    def __init__(
+        self,
+        feas_tol: float = 1e-6,
+        opt_tol: float = 1e-6,
+        wav: str | None = None,
+        pace: float = 0.06,
+        volume: float = 0.5,
+        base_freq: float = 196.0,
+        ticks: bool = True,
+    ):
+        self._tol = Tolerances(feas_tol, opt_tol)
+        mapper = Mapper(base_freq=base_freq)
+        synth = Synth(volume=volume)
+        if wav:
+            self.performer: Performer = WavPerformer(
+                mapper, synth, pace=pace, ticks=ticks, path=wav
+            )
+        else:
+            self.performer = LivePerformer(mapper, synth, pace=pace, ticks=ticks)
+        self._k = 0
+
+    def update(
+        self,
+        feasibility: float,
+        optimality: float,
+        complementarity: float | None = None,
+        restoration: bool = False,
+    ) -> None:
+        """Sound one iteration."""
+        self.performer.submit(
+            Iterate(
+                "api",
+                self._k,
+                feasibility=feasibility,
+                optimality=optimality,
+                complementarity=complementarity,
+                restoration=restoration,
+                tolerances=self._tol,
+            )
+        )
+        self._k += 1
+
+    def finish(self, success: bool, message: str = "") -> None:
+        """Play the closing cadence."""
+        self.performer.submit(Termination("api", success, message))
+
+    def close(self) -> None:
+        self.performer.close()
+
+    def __enter__(self) -> Sonifier:
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()

@@ -1,0 +1,77 @@
+User options:
+preset = filterslp
+
+Model Python model has 4 variables, 2 constraints (1 equality, 1 inequality)
+Problem class: NLP
+- Allocating optimality (original) method: picking an inequality-constrained (LP or QP) method
+Running BQPD v2011.10.05
+- Allocating feasibility method: picking an inequality-constrained (LP or QP) method
+Running BQPD v2011.10.05
+
+ Iter    Phase  Objective    Infeas    Statio     Compl      Time     Status        
+ 0       OPT    1.6000e+01   1.20e+01  1.643e+01  0.000e+00  0.00s    initial point 
+ 1       OPT    1.5938e+01   2.25e+00  2.668e+00  6.901e-01  0.00s    :) (h-type)   
+ 2       OPT    1.6887e+01   8.86e-01  7.486e-01  2.486e-01  0.00s    :) (h-type)   
+ 3       OPT    1.6563e+01   1.13e+00  1.064e+00  3.345e-01  0.00s    :) (h-type)   
+ 4       OPT    1.6793e+01   8.37e-01  8.883e-01  2.719e-01  0.00s    :) (h-type)   
+ 5       OPT    1.6668e+01   8.98e-01  1.075e+00  2.776e-01  0.00s    :) (h-type)   
+ 6       OPT    1.6768e+01   8.18e-01  9.438e-01  2.776e-01  0.00s    :) (h-type)   
+ 7       OPT    1.6701e+01   8.27e-01  1.074e+00  2.600e-01  0.00s    :) (h-type)   
+ 8       OPT    1.6760e+01   8.13e-01  9.630e-01  2.799e-01  0.00s    :) (h-type)   
+ 9       OPT    1.6711e+01   8.05e-01  1.073e+00  2.546e-01  0.00s    :) (h-type)   
+ Iter    Phase  Objective    Infeas    Statio     Compl      Time     Status        
+ 10      OPT    1.6918e+01   2.20e-01  5.176e-01  7.158e-02  0.00s    :) (h-type)   
+ 11      OPT    1.6994e+01   7.56e-02  3.733e-01  2.775e-02  0.00s    :) (h-type)   
+ 12      OPT    1.6980e+01   7.80e-02  3.343e-01  2.796e-02  0.00s    :) (f-type)   
+ 13      OPT    1.6994e+01   7.71e-02  3.473e-01  2.702e-02  0.00s    :) (h-type)   
+ 14      OPT    1.6981e+01   7.77e-02  3.326e-01  2.782e-02  0.00s    :) (f-type)   
+ 15      OPT    1.6994e+01   7.71e-02  3.472e-01  2.701e-02  0.00s    :) (h-type)   
+ 16      OPT    1.7006e+01   1.98e-02  2.183e-01  6.935e-03  0.00s    :) (h-type)   
+ 17      OPT    1.7009e+01   1.95e-02  1.620e-01  6.771e-03  0.00s    :) (h-type)   
+ 18      OPT    1.7006e+01   1.94e-02  1.564e-01  6.682e-03  0.00s    :) (f-type)   
+ 19      OPT    1.7012e+01   4.92e-03  7.889e-02  1.693e-03  0.00s    :) (h-type)   
+ Iter    Phase  Objective    Infeas    Statio     Compl      Time     Status        
+ 20      OPT    1.7013e+01   4.84e-03  8.471e-02  1.693e-03  0.00s    :) (h-type)   
+ 21      OPT    1.7009e+01   1.93e-02  1.643e-01  6.801e-03  0.00s    :) (f-type)   
+ 22      OPT    1.7012e+01   4.80e-03  1.011e-01  1.672e-03  0.00s    :) (h-type)   
+ 23      OPT    1.7014e+01   1.21e-03  4.010e-02  4.235e-04  0.00s    :) (h-type)   
+ 24      OPT    1.7014e+01   3.04e-04  2.021e-02  1.058e-04  0.00s    :) (h-type)   
+ 25      OPT    1.7014e+01   3.03e-04  2.163e-02  1.058e-04  0.00s    :) (h-type)   
+ 26      OPT    1.7014e+01   3.03e-04  2.033e-02  1.060e-04  0.00s    :) (f-type)   
+ 27      OPT    1.7014e+01   7.57e-05  1.008e-02  2.646e-05  0.00s    :) (h-type)   
+ 28      OPT    1.7014e+01   7.58e-05  9.951e-03  2.646e-05  0.00s    :) (f-type)   
+ 29      OPT    1.7014e+01   1.89e-05  5.309e-03  6.610e-06  0.00s    :) (h-type)   
+ Iter    Phase  Objective    Infeas    Statio     Compl      Time     Status        
+ 30      OPT    1.7014e+01   4.74e-06  2.786e-03  1.652e-06  0.00s    :) (h-type)   
+ 31      OPT    1.7014e+01   4.74e-06  2.584e-03  1.652e-06  0.00s    :) (f-type)   
+ 32      OPT    1.7014e+01   1.18e-06  1.309e-03  4.132e-07  0.00s    :) (h-type)   
+ 33      OPT    1.7014e+01   1.18e-06  1.249e-03  4.132e-07  0.00s    :) (f-type)   
+ 34      OPT    1.7014e+01   2.96e-07  6.204e-04  1.033e-07  0.00s    :) (h-type)   
+ 35      OPT    1.7014e+01   7.40e-08  3.176e-04  2.583e-08  0.00s    :) (h-type)   
+ 36      OPT    1.7014e+01   1.85e-08  1.579e-04  6.457e-09  0.00s    :) (h-type)   
+ 37      OPT    1.7014e+01   1.85e-08  1.552e-04  6.457e-09  0.00s    :) (f-type)   
+ 38      OPT    1.7014e+01   4.63e-09  8.109e-05  1.614e-09  0.00s    :) (h-type)   
+ 39      OPT    1.7014e+01   1.29e-09  4.389e-05  4.513e-10  0.00s    :) (h-type)   
+ Iter    Phase  Objective    Infeas    Statio     Compl      Time     Status        
+ 40      OPT    1.7014e+01   1.29e-09  4.153e-05  4.513e-10  0.00s    :) (f-type)   
+ 41      OPT    1.7014e+01   3.23e-10  2.056e-05  1.128e-10  0.00s    :) (h-type)   
+ 42      OPT    1.7014e+01   8.09e-11  1.102e-05  2.821e-11  0.00s    :) (h-type)   
+ 43      OPT    1.7014e+01   2.02e-11  5.833e-06  7.052e-12  0.00s    :) (h-type)   
+
+Uno 2.9.3 (TR Fletcher-filter restoration inequality-constrained SQP method with zero Hessian and no inertia correction)
+Wed Dec 23 05:47:16 2026
+
+Optimization status:			Success
+Solution status:			Feasible KKT point
+Objective value:			17.01402
+Primal infeasibility:			2.021696e-11
+Stationarity residual:			5.833067e-06
+Complementarity residual:		7.051935e-12
+Iterations:				43
+CPU time:				0.0016713s
+Objective evaluations:			106
+Constraints evaluations:		106
+Objective gradient evaluations:		44
+Jacobian evaluations:			44
+Hessian evaluations:			0
+Number of subproblems solved:		105
