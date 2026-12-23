@@ -14,23 +14,44 @@ kktone understands **IPOPT**, **SNOPT** and **Uno** output.
 The name is KKT plus tone. The Karush–Kuhn–Tucker conditions (feasibility,
 stationarity and complementarity) are what you hear.
 
+## Hear it
+
+Each video plots a demo's convergence history, with a cursor that follows the
+sound:
+
+- [uno.mp4](docs/media/uno.mp4): Uno solves HS071.
+- [ipopt-infeasible.mp4](docs/media/ipopt-infeasible.mp4): IPOPT fails on an
+  infeasible problem, by way of its restoration phase.
+
 ## Install
 
-With [pixi](https://pixi.sh). The default environment also installs cyipopt
-and unopy, for the examples:
+kktone is not on PyPI yet. Install it with pip straight from GitHub:
 
 ```
+pip install git+https://github.com/robfalck/kktone.git
+```
+
+That needs Python 3.12 or later. kktone itself depends only on numpy and
+sounddevice. The repository is private for now, so pip needs your GitHub
+credentials, through git's credential helper or an SSH URL:
+
+```
+pip install git+ssh://git@github.com/robfalck/kktone.git
+```
+
+To work on kktone, clone it and use [pixi](https://pixi.sh). The default
+environment also installs cyipopt and unopy, for the examples:
+
+```
+git clone https://github.com/robfalck/kktone.git
+cd kktone
 pixi install
 ```
 
-Or with pip, from a clone. kktone itself needs only numpy and sounddevice:
-
-```
-pip install -e .
-```
-
 The commands below are written as `kktone …`. In the pixi environment, run
-them as `pixi run kktone …`.
+them as `pixi run kktone …`. On Linux, sounddevice needs the PortAudio
+library: `sudo apt install libportaudio2` or your distribution's equivalent.
+The pixi environment includes it.
 
 ## Try it
 
