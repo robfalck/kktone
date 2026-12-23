@@ -10,7 +10,7 @@ build-backend = "hatchling.build"
 # kktone itself needs only numpy and sounddevice. The solvers it listens to are
 # not dependencies of the package: the pixi environment adds them so the
 # examples can run real IPOPT and Uno solves. The single default environment
-# also installs the test and dev extras.
+# also installs the test extra, and ruff from conda-forge.
 #
 # - cyipopt (IPOPT) comes from conda-forge, which ships the IPOPT library. It
 #   brings conda-forge's numpy, which then satisfies kktone's numpy requirement.
@@ -35,7 +35,6 @@ dependencies = [
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
-dev = ["ruff>=0.15"]
 
 [project.scripts]
 kktone = "kktone.cli:main"
@@ -57,7 +56,7 @@ platforms = [{ platform = "osx-arm64", macos = "15.0" }, "linux-64", "win-64"]
 exclude-newer = "7d"
 
 [tool.pixi.pypi-dependencies]
-kktone = { path = ".", editable = true, extras = ["test", "dev"] }
+kktone = { path = ".", editable = true, extras = ["test"] }
 # Uno, for the examples. PyPI-only, with wheels for every platform above.
 unopy = "*"
 
@@ -65,6 +64,8 @@ unopy = "*"
 python = "3.13.*"
 # IPOPT, for the examples.
 cyipopt = "*"
+# Lint and format. Pinned to a minor series because new ruff releases add rules.
+ruff = ">=0.17,<0.18"
 
 [tool.pixi.target.linux-64.dependencies]
 # sounddevice's PyPI wheel bundles PortAudio on Windows and macOS only, and on
@@ -95,8 +96,18 @@ testpaths = ["tests"]
 line-length = 100
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP"]
+select = [
+    "E", "W", # pycodestyle
+    "F", # pyflakes
+    "I", # import sorting
+    "UP", # outdated syntax
+    "B", # likely bugs
+    "S", # security, from bandit
+    "NPY", # NumPy
+    "RUF", # ruff's own rules
+]
 
 [tool.ruff.lint.per-file-ignores]
-# Test fixtures reproduce solver output verbatim, wide columns included.
-"tests/*" = ["E501"]
+# Test fixtures reproduce solver output verbatim, wide columns included, and
+# tests use `assert`.
+"tests/*" = ["E501", "S101"]

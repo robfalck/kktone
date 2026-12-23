@@ -1,22 +1,58 @@
-name: test
+name: Tests
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
+    name: Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: prefix-dev/setup-pixi@v0.9.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+      - uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
+        with:
+          pixi-version: v0.84.2
           locked: true
-      - run: pixi run lint
-      - run: pixi run ruff format --check
-      - run: pixi run test
+      - run: pixi run --locked test
+
+  ruff:
+    name: Ruff
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
+        with:
+          pixi-version: v0.84.2
+          locked: true
+      - run: pixi run --locked ruff check
+      - if: always()
+        run: pixi run --locked ruff format --check
+
+  # One check for the branch rules to require, whatever the jobs above contain.
+  passed:
+    name: All tests passed
+    if: always()
+    needs: [test, ruff]
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.test.result }} ${{ needs.ruff.result }}" = "success success"

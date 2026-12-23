@@ -1,7 +1,8 @@
 # Contributing to kktone
 
-Contributions come as pull requests against `main`. CI runs lint, a format
-check and the tests on Linux, macOS and Windows, and all three must pass.
+Contributions come as pull requests against `main`. CI runs the tests on
+Linux, macOS and Windows, and ruff's lint and format checks, and everything
+must pass.
 
 ## Setup
 
@@ -14,6 +15,18 @@ pixi run format
 
 `pixi run format` rewrites files in place. CI runs `ruff format --check`, so
 format before you commit.
+
+## Lint rules
+
+ruff checks style (pycodestyle, import order, outdated syntax), likely bugs,
+NumPy usage, ruff's own rules, and security, through its port of bandit (the
+`S` rules). The rule set is in `[tool.ruff.lint]` in `pyproject.toml`.
+
+Fix a security finding rather than silence it. Where the flagged code is
+deliberate, silence that one line with `# noqa: <rule>` and say why in a
+comment next to it, as `kktone/cli.py` does for `kktone run` starting the
+user's command. Don't add security rules to the file-wide ignores; the only
+one there is `assert` in the tests.
 
 ## Adding a solver
 

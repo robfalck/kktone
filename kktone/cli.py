@@ -162,6 +162,8 @@ class _Command:
         self.returncode: int | None = None
 
     def __iter__(self) -> Iterator[str]:
+        # S603 below: this runs the command the user gave `kktone run`, as an
+        # argument list with no shell, which is the point of `kktone run`.
         env = {**os.environ, "PYTHONUNBUFFERED": "1"}
         proc = None
         try:
@@ -170,7 +172,7 @@ class _Command:
 
                 master, slave = pty.openpty()
                 try:
-                    proc = subprocess.Popen(
+                    proc = subprocess.Popen(  # noqa: S603
                         self.cmd, stdout=slave, stderr=slave, stdin=subprocess.DEVNULL, env=env
                     )
                 finally:
@@ -180,7 +182,7 @@ class _Command:
                 finally:
                     os.close(master)
             else:
-                proc = subprocess.Popen(
+                proc = subprocess.Popen(  # noqa: S603
                     self.cmd,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,
@@ -190,8 +192,8 @@ class _Command:
                     errors="replace",
                     bufsize=1,
                 )
-                assert proc.stdout is not None
-                yield from proc.stdout
+                # stdout=PIPE guarantees a stream; `or ()` only satisfies type checkers.
+                yield from proc.stdout or ()
             self.returncode = proc.wait()
         finally:
             # Interrupted, or the consumer stopped early: don't leave the solver running.
