@@ -41,10 +41,15 @@ dev = ["ruff>=0.15"]
 kktone = "kktone.cli:main"
 
 [tool.hatch.version]
-path = "src/kktone/__init__.py"
+path = "kktone/__init__.py"
 
+# The wheel is kktone/ alone, sample logs included.
 [tool.hatch.build.targets.wheel]
-packages = ["src/kktone"]
+packages = ["kktone"]
+
+# Keep the sdist to the package and the tests; examples/ needs the solvers.
+[tool.hatch.build.targets.sdist]
+include = ["/kktone", "/tests"]
 
 [tool.pixi.workspace]
 channels = ["conda-forge"]

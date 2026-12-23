@@ -170,7 +170,7 @@ default), `ipopt` or `filterslp`.
 
 ## Samples
 
-`src/kktone/samples/` holds the logs the demos play.
+`kktone/samples/` holds the logs the demos play.
 
 | Demo | Run | Ends |
 |---|---|---|

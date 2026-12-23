@@ -18,7 +18,7 @@ format before you commit.
 ## Adding a solver
 
 kktone has no plugin system. A new solver is a parser in
-`src/kktone/parsers.py` plus a real log of that solver, added by pull request.
+`kktone/parsers.py` plus a real log of that solver, added by pull request.
 The sound side needs no change: every parser reduces its solver's output to
 the same few measures, and the mapping turns those into sound.
 
@@ -26,8 +26,8 @@ the same few measures, and the mapping turns those into sound.
 
 Start from real output, not output written by hand. You need at least one run
 that converges, and ideally one that fails (an infeasible problem, or an
-iteration limit). Save them as `src/kktone/samples/<solver>.log` and
-`src/kktone/samples/<solver>-<variant>.log`, for example `knitro.log` and
+iteration limit). Save them as `kktone/samples/<solver>.log` and
+`kktone/samples/<solver>-<variant>.log`, for example `knitro.log` and
 `knitro-infeasible.log`. A name containing `infeasible` tells the tests that
 the run must end in failure and must enter a restoration phase. Use another
 variant name, such as `knitro-maxiter`, for a failure without restoration.
