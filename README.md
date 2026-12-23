@@ -67,8 +67,9 @@ kktone --follow SNOPT_print.out             # listen while a log is written
 kktone IPOPT.out --wav ipopt.wav            # render to a WAV file instead
 ```
 
-The solver's output still goes to your terminal; `-q` silences it. kktone
-exits with 0 if the solver reported success and 1 if it reported a failure.
+kktone plays the solver's output without printing it; `-v` (`--verbose`)
+echoes it to the terminal as well. kktone exits with 0 if the solver reported
+success and 1 if it reported a failure.
 `kktone run` exits with the command's own status.
 
 Each iteration sounds for at least `--pace` seconds, 0.06 by default. A
@@ -84,6 +85,7 @@ hundred steps, and a slower solver is heard at its own speed.
 | `--base HZ` | starting root pitch (196 Hz, a G) |
 | `--volume` | 0 to 1 (0.5) |
 | `--no-ticks` | no blip on each iteration |
+| `-v`, `--verbose` | echo the solver's output to the terminal |
 | `--wav PATH` | render to a file instead of playing |
 | `--device` | sounddevice output device; `python -m sounddevice` lists them |
 

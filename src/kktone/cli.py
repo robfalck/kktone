@@ -62,7 +62,9 @@ def _add_sound_options(p: argparse.ArgumentParser) -> None:
         "optimality (dual), complementarity (compl)",
     )
     p.add_argument("--no-ticks", action="store_true", help="no blip on each iteration")
-    p.add_argument("--quiet", "-q", action="store_true", help="do not echo the solver output")
+    p.add_argument(
+        "--verbose", "-v", action="store_true", help="echo the solver's output to the terminal"
+    )
     p.add_argument("--device", help="sounddevice output device name or index")
 
 
@@ -102,7 +104,7 @@ def _perform(lines: Iterable[str], args) -> int | None:
     aborted = False
     try:
         for line in lines:
-            if not args.quiet:
+            if args.verbose:
                 sys.stdout.write(line)
                 sys.stdout.flush()
             event = parser.feed(line)
@@ -115,7 +117,7 @@ def _perform(lines: Iterable[str], args) -> int | None:
         performer.close(abort=aborted)
     if performer.interrupted:
         status = 130
-    if args.wav and not args.quiet:
+    if args.wav:
         print(f"kktone: wrote {args.wav}", file=sys.stderr)
     return status
 

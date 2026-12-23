@@ -53,7 +53,7 @@ def test_synth_renders_bounded_finite_audio():
 
 def test_demo_renders_wav(tmp_path, capsys):
     path = tmp_path / "uno.wav"
-    assert main(["demo", "uno", "--wav", str(path), "-q"]) == 0
+    assert main(["demo", "uno", "--wav", str(path)]) == 0
     with wave.open(str(path)) as w:
         seconds = w.getnframes() / w.getframerate()
     # 44 iterations at 0.06 s plus the closing cadence.
@@ -68,14 +68,14 @@ def test_run_passes_through_the_commands_exit_status(tmp_path):
     script = tmp_path / "solver.py"
     script.write_text(f"import sys\nsys.stdout.write(open({str(log)!r}).read())\nsys.exit(3)\n")
     wav = tmp_path / "run.wav"
-    args = ["run", "--wav", str(wav), "-q", "--pace", "0.001", "--", sys.executable, str(script)]
+    args = ["run", "--wav", str(wav), "--pace", "0.001", "--", sys.executable, str(script)]
     assert main(args) == 3
     assert wav.exists()
 
 
 def test_run_reports_a_missing_command(tmp_path, capsys):
     wav = tmp_path / "run.wav"
-    assert main(["run", "--wav", str(wav), "-q", "--", "no-such-solver-kktone"]) == 127
+    assert main(["run", "--wav", str(wav), "--", "no-such-solver-kktone"]) == 127
     assert "command not found" in capsys.readouterr().err
 
 
@@ -85,7 +85,7 @@ def test_follow_stops_at_termination(tmp_path):
     log = tmp_path / "snopt.out"
     log.write_text(resources.files("kktone.samples").joinpath("snopt.log").read_text())
     wav = tmp_path / "follow.wav"
-    assert main(["--follow", str(log), "--wav", str(wav), "-q", "--pace", "0.001"]) == 0
+    assert main(["--follow", str(log), "--wav", str(wav), "--pace", "0.001"]) == 0
 
 
 def test_failure_exit_status(tmp_path):
@@ -95,7 +95,7 @@ def test_failure_exit_status(tmp_path):
         "   0  1.0e+00 1.00e+00 1.00e+00   0.0 0.00e+00    -  0.00e+00 0.00e+00   0\n"
         "EXIT: Maximum Number of Iterations Exceeded.\n"
     )
-    assert main([str(log), "--wav", str(tmp_path / "f.wav"), "-q"]) == 1
+    assert main([str(log), "--wav", str(tmp_path / "f.wav")]) == 1
 
 
 class _FakeStream:
@@ -126,7 +126,7 @@ def test_ctrl_c_cuts_live_playback_short(monkeypatch):
     # 530 iterations at a 1 s pace would queue almost nine minutes of playback.
     threading.Timer(0.5, _thread.interrupt_main).start()
     t0 = time.perf_counter()
-    assert main(["demo", "ipopt", "--pace", "1.0", "-q"]) == 130
+    assert main(["demo", "ipopt", "--pace", "1.0"]) == 130
     assert time.perf_counter() - t0 < 3.0
 
 
@@ -151,7 +151,7 @@ def test_every_ending_fades_to_silence(tmp_path, ending):
     log = tmp_path / "run.out"
     log.write_text(IPOPT_LOG + ending)
     wav = tmp_path / "run.wav"
-    main([str(log), "--wav", str(wav), "-q"])
+    main([str(log), "--wav", str(wav)])
     tail, peak = _tail_peak(wav)
     assert peak > 1000 and tail == 0
 
@@ -178,3 +178,13 @@ def test_only_rejects_unknown_voices(tmp_path, capsys):
         main(["demo", "uno", "--only", "slack", "--wav", str(tmp_path / "x.wav")])
     assert exc.value.code == 2
     assert "unknown voice" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("flag", [None, "-v", "--verbose"])
+def test_solver_output_is_echoed_only_when_verbose(tmp_path, capsys, flag):
+    log = tmp_path / "run.out"
+    log.write_text(IPOPT_LOG + "EXIT: Optimal Solution Found.\n")
+    argv = [str(log), "--wav", str(tmp_path / "run.wav")] + ([flag] if flag else [])
+    assert main(argv) == 0
+    out = capsys.readouterr().out
+    assert ("EXIT: Optimal Solution Found." in out) is (flag is not None)
