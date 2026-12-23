@@ -33,6 +33,8 @@ class Performer:
         self.ticks = ticks
         self.finished = False
         self.iterations = 0
+        #: Set when playback was cut short by Ctrl-C.
+        self.interrupted = False
 
     def submit(self, event: Iterate | Termination | None) -> None:
         """Hand over a parsed event; ``None`` events are ignored."""
@@ -97,6 +99,7 @@ class LivePerformer(Performer):
                 f"cannot open an audio output ({err}); use --wav to render to a file instead"
             ) from err
         self._queue: queue.Queue = queue.Queue()
+        self._aborting = threading.Event()
         self._stream.start()
         self._worker = threading.Thread(target=self._run, daemon=True)
         self._worker.start()
@@ -106,25 +109,48 @@ class LivePerformer(Performer):
 
     def _run(self):
         while (event := self._queue.get()) is not None:
-            self._perform(event)
-        Performer.close(self)
+            if not self._aborting.is_set():
+                self._perform(event)
+        if self._aborting.is_set():
+            # A quick fade rather than a click.
+            self.synth.set_targets(self.mapper.quick_fade())
+            time.sleep(0.25)
+        else:
+            Performer.close(self)
 
     def submit(self, event):
         if event is not None:
             self._queue.put(event)
 
     def _advance(self, seconds):
-        time.sleep(seconds)
+        # Waits like time.sleep, but an abort wakes it at once.
+        self._aborting.wait(seconds)
+
+    def _abort(self):
+        self.interrupted = True
+        self._aborting.set()
+        while True:
+            try:
+                self._queue.get_nowait()
+            except queue.Empty:
+                break
+        self._queue.put(None)
 
     def close(self, abort=False):
+        """Play out what is queued, or cut it short on ``abort`` or Ctrl-C."""
         if abort:
-            while True:
-                try:
-                    self._queue.get_nowait()
-                except queue.Empty:
-                    break
-        self._queue.put(None)
-        self._worker.join()
+            self._abort()
+        else:
+            self._queue.put(None)
+        # Join in short waits: on Windows a join without a timeout cannot be
+        # interrupted by Ctrl-C, and a long log at a slow pace can queue minutes.
+        try:
+            while self._worker.is_alive():
+                self._worker.join(0.1)
+        except KeyboardInterrupt:
+            self._abort()
+            while self._worker.is_alive():
+                self._worker.join(0.1)
         time.sleep(0.1)
         self._stream.stop()
         self._stream.close()

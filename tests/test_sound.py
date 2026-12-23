@@ -95,3 +95,35 @@ def test_failure_exit_status(tmp_path):
         "EXIT: Maximum Number of Iterations Exceeded.\n"
     )
     assert main([str(log), "--wav", str(tmp_path / "f.wav"), "-q"]) == 1
+
+
+class _FakeStream:
+    """Stands in for sounddevice.OutputStream, so live playback runs without audio."""
+
+    def __init__(self, **kwargs):
+        pass
+
+    def start(self):
+        pass
+
+    def stop(self):
+        pass
+
+    def close(self):
+        pass
+
+
+def test_ctrl_c_cuts_live_playback_short(monkeypatch):
+    import _thread
+    import threading
+    import time
+    import types
+
+    monkeypatch.setitem(
+        __import__("sys").modules, "sounddevice", types.SimpleNamespace(OutputStream=_FakeStream)
+    )
+    # 530 iterations at a 1 s pace would queue almost nine minutes of playback.
+    threading.Timer(0.5, _thread.interrupt_main).start()
+    t0 = time.perf_counter()
+    assert main(["demo", "ipopt", "--pace", "1.0", "-q"]) == 130
+    assert time.perf_counter() - t0 < 3.0

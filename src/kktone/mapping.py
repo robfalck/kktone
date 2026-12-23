@@ -176,6 +176,10 @@ class Mapper:
         fade = Targets(**{**sour.__dict__, "gain": 0.0, "glide": 1.0})
         return [(sour, 1.0), (fade, 1.2)]
 
+    def quick_fade(self) -> Targets:
+        """Silence fast, for playback cut short by Ctrl-C."""
+        return Targets(**{**self.last.__dict__, "gain": 0.0, "glide": 0.05})
+
     def fade_out(self) -> list[tuple[Targets, float]]:
         """Fade whatever is playing, for a stream that ends without a termination message."""
         t = Targets(**{**self.last.__dict__, "gain": 0.0, "glide": 0.6})

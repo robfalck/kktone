@@ -87,6 +87,8 @@ def _perform(lines: Iterable[str], args) -> int | None:
         status, aborted = 130, True
     finally:
         performer.close(abort=aborted)
+    if performer.interrupted:
+        status = 130
     if args.wav and not args.quiet:
         print(f"kktone: wrote {args.wav}", file=sys.stderr)
     return status
