@@ -55,7 +55,7 @@ def _add_sound_options(p: argparse.ArgumentParser) -> None:
         type=float,
         default=196.0,
         metavar="HZ",
-        help="starting pitch of the chord; feasibility sounds an octave below it (default 196)",
+        help="base pitch the voices are tuned from; feasibility is an octave below (default 196)",
     )
     p.add_argument("--volume", type=float, default=0.5, help="0 to 1 (default 0.5)")
     p.add_argument(

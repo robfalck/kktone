@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from kktone.cli import main
-from kktone.mapping import FEAS_RATIO, FIFTH, LOCK, ROOT, Mapper
+from kktone.mapping import FEAS, INTERVALS, LOCK, OPT, Mapper
 from kktone.parsers import Iterate, Termination, Tolerances
 from kktone.synth import Synth
 
@@ -16,21 +16,21 @@ def it(feas, opt, **kw):
 def test_chord_comes_into_tune_and_locks():
     m = Mapper()
     far = m.iterate(it(1.0, 1.0))
-    ratio_far = far.freq[FIFTH] / far.freq[ROOT]
-    assert abs(ratio_far - 1.5 / FEAS_RATIO) > 0.06
-    assert far.rough[ROOT] > 0.5 and far.amp[LOCK] == 0
+    ratio_far = far.freq[OPT] / far.freq[FEAS]
+    assert abs(ratio_far - INTERVALS[OPT] / INTERVALS[FEAS]) > 0.06
+    assert far.rough[FEAS] > 0.5 and far.amp[LOCK] == 0
 
     near = m.iterate(it(1e-7, 1e-7))
-    assert np.isclose(near.freq[FIFTH] / near.freq[ROOT], 1.5 / FEAS_RATIO)
+    assert np.isclose(near.freq[OPT] / near.freq[FEAS], INTERVALS[OPT] / INTERVALS[FEAS])
     assert near.rough.max() == 0 and near.amp[LOCK] > 0
-    assert near.freq[ROOT] > far.freq[ROOT]  # the Sidewinder climb
+    assert near.freq[FEAS] > far.freq[FEAS]  # the Sidewinder climb
 
 
 def test_lagging_measure_is_the_detuned_one():
     m = Mapper()
     m.iterate(it(1.0, 1.0))
     t = m.iterate(it(1e-7, 1e-2))
-    assert t.rough[ROOT] == 0 and t.rough[FIFTH] > 0
+    assert t.rough[FEAS] == 0 and t.rough[OPT] > 0
 
 
 def test_cadence_ends_silent():
@@ -162,15 +162,15 @@ def test_only_one_voice_sounds_and_follows_its_own_measure():
     primal = Mapper(voices=parse_voices("primal"))
     primal.iterate(it(1.0, 1.0))
     t = primal.iterate(it(1e-7, 1e-2))  # feasible, not yet optimal
-    assert t.amp[ROOT] > 0 and t.amp[FIFTH] == 0
+    assert t.amp[FEAS] > 0 and t.amp[OPT] == 0
     assert t.amp[LOCK] > 0  # locked on feasibility alone
     ring = primal.cadence(Termination("ipopt", True, ""))[0][0]
-    assert ring.amp[ROOT] > 0 and ring.amp[FIFTH] == 0
+    assert ring.amp[FEAS] > 0 and ring.amp[OPT] == 0
 
     dual = Mapper(voices=parse_voices("dual"))
     dual.iterate(it(1.0, 1.0))
     t = dual.iterate(it(1e-7, 1e-2))
-    assert t.amp[ROOT] == 0 and t.amp[FIFTH] > 0 and t.amp[LOCK] == 0
+    assert t.amp[FEAS] == 0 and t.amp[OPT] > 0 and t.amp[LOCK] == 0
 
 
 def test_only_rejects_unknown_voices(tmp_path, capsys):
@@ -210,13 +210,13 @@ def _level(f, spec, hz):
 
 
 def test_each_voice_has_its_own_instrument():
-    from kktone.mapping import THIRD
+    from kktone.mapping import COMPL
 
-    f, reed = _solo_spectrum(ROOT)
+    f, reed = _solo_spectrum(FEAS)
     # The reed is hollow: its odd harmonics stay, its even ones are nearly gone.
     assert _level(f, reed, 660) > 10 * _level(f, reed, 440)
 
-    f, string = _solo_spectrum(FIFTH)
+    f, string = _solo_spectrum(OPT)
     # The string keeps its even harmonics, and its vibrato smears the fundamental.
     assert _level(f, string, 440) > 0.3 * _level(f, string, 660)
 
@@ -226,6 +226,6 @@ def test_each_voice_has_its_own_instrument():
 
     assert width(string) > 2 * width(reed)
 
-    f, bar = _solo_spectrum(THIRD)
+    f, bar = _solo_spectrum(COMPL)
     # The bar rings at 4x its pitch, with no 2nd or 3rd harmonic.
     assert _level(f, bar, 880) > 10 * max(_level(f, bar, 440), _level(f, bar, 660))

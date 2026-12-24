@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .mapping import FIFTH, LOCK, N_VOICES, ROOT, THIRD, Targets
+from .mapping import COMPL, FEAS, LOCK, N_VOICES, OPT, Targets
 
 TWO_PI = 2.0 * math.pi
 
@@ -66,7 +66,7 @@ PURE = Timbre(
 )
 
 #: The instrument in each voice slot.
-TIMBRES = {ROOT: REED, FIFTH: STRING, THIRD: BAR, LOCK: PURE}
+TIMBRES = {FEAS: REED, OPT: STRING, COMPL: BAR, LOCK: PURE}
 
 
 class Synth:
@@ -192,7 +192,7 @@ class Synth:
                 state += a * (white[i] - state)
                 noise[i] = state
             self._noise_state = state
-            out += noise_level * noise * 4.0 * (1.0 - 0.5 * rough[ROOT])
+            out += noise_level * noise * 4.0 * (1.0 - 0.5 * rough[FEAS])
 
         t = np.arange(n) / self.sr
         for tk in ticks:
