@@ -51,7 +51,11 @@ def _add_sound_options(p: argparse.ArgumentParser) -> None:
     p.add_argument("--feas-tol", type=float, help="feasibility tolerance (default: from solver)")
     p.add_argument("--opt-tol", type=float, help="optimality tolerance (default: from solver)")
     p.add_argument(
-        "--base", type=float, default=196.0, metavar="HZ", help="starting root pitch (default 196)"
+        "--base",
+        type=float,
+        default=196.0,
+        metavar="HZ",
+        help="starting pitch of the chord; feasibility sounds an octave below it (default 196)",
     )
     p.add_argument("--volume", type=float, default=0.5, help="0 to 1 (default 0.5)")
     p.add_argument(

@@ -2,7 +2,7 @@
 
 The tone is a chord whose voices each stand for one convergence measure:
 
-* feasibility is the root,
+* feasibility is the root, sounded an octave low (a bass under the chord),
 * optimality is the fifth above it (ratio 3/2),
 * complementarity, for solvers that report it (Uno), is the major third (5/4).
 
@@ -33,6 +33,8 @@ from .parsers import PARSERS, Iterate, Termination, Tolerances
 #: Voice slots in the synth: root (feasibility), fifth (optimality),
 #: third (complementarity, or the minor color of restoration), octave (lock).
 N_VOICES = 4
+#: Feasibility's pitch as a multiple of the root: an octave below it.
+FEAS_RATIO = 0.5
 ROOT, FIFTH, THIRD, LOCK = range(N_VOICES)
 
 #: The measures, which can be played alone or in any combination.
@@ -108,7 +110,9 @@ class Mapper:
     Parameters
     ----------
     base_freq
-        Pitch of the root voice before any progress, in Hz.
+        Pitch the chord starts from, before any progress, in Hz. Optimality
+        and complementarity sound above it; feasibility sounds an octave
+        below it (:data:`FEAS_RATIO`).
     rise_octaves
         How far the chord climbs between no progress and convergence.
     detune_cents
@@ -170,7 +174,7 @@ class Mapper:
             t.bright[slot] = 0.1 + 0.75 * far
 
         # Feasibility detunes flat and optimality sharp, so they beat against each other.
-        voice(ROOT, c_f, 1.0, -0.5, 0.30)
+        voice(ROOT, c_f, FEAS_RATIO, -0.5, 0.30)
         voice(FIFTH, c_o, 1.5, +1.0, 0.24)
         if c_c is not None:
             voice(THIRD, c_c, 1.25, -1.0, 0.16)
@@ -217,7 +221,7 @@ class Mapper:
         if term.success:
             root = self.base_freq * 2.0**self.rise_octaves
             ring = Targets(glide=0.12)
-            ratios = np.array([1.0, 1.5, 1.25, 2.0])
+            ratios = np.array([FEAS_RATIO, 1.5, 1.25, 2.0])
             ring.freq[:] = root * ratios
             ring.amp[:] = np.array([0.30, 0.24, 0.16, 0.20]) * self._mask()
             ring.bright[:] = 0.08
@@ -227,7 +231,7 @@ class Mapper:
         sour = Targets(glide=1.0)
         last = self.last
         sour.freq[:] = last.freq * 2.0 ** (-7.0 / 12.0)
-        sour.freq[FIFTH] = last.freq[ROOT] * 2.0 ** (-1.0 / 12.0) * 1.41
+        sour.freq[FIFTH] = last.freq[ROOT] / FEAS_RATIO * 2.0 ** (-1.0 / 12.0) * 1.41
         sour.amp[:] = np.maximum(last.amp, [0.3, 0.24, 0.0, 0.0]) * self._mask()
         sour.rough[:] = 0.9
         sour.am_rate[:] = 4.0
