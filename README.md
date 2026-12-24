@@ -77,7 +77,7 @@ hundred steps, and a slower solver is heard at its own speed.
 | `--pace S` | least seconds each iteration sounds (0.06; demos stretch short logs to 3 s) |
 | `--only VOICES` | play only some measures: `feasibility` (or `primal`), `optimality` (or `dual`), `complementarity` (or `compl`), comma-separated |
 | `--feas-tol`, `--opt-tol` | tolerances; by default read from the solver's output, else the solver's defaults |
-| `--base HZ` | starting root pitch (196 Hz, a G) |
+| `--base HZ` | base pitch, the reference each voice is tuned from (196 Hz, a G); feasibility sounds an octave below it |
 | `--volume` | 0 to 1 (0.5) |
 | `--no-ticks` | no blip on each iteration |
 | `-v`, `--verbose` | echo the solver's output to the terminal |
@@ -110,15 +110,15 @@ This suits solvers that don't print a usable log, through their callbacks.
 
 ## What you hear
 
-| Measure | Voice | Far from tolerance | At tolerance |
-|---|---|---|---|
-| Feasibility (IPOPT `inf_pr`, SNOPT `Feasible`, Uno `Infeas`) | root | detuned flat, growling, buzzy | in tune, steady, pure |
-| Optimality (IPOPT `inf_du`, SNOPT `Optimal`, Uno `Statio`) | fifth (3:2) | detuned sharp, growling, buzzy | in tune, steady, pure |
-| Complementarity (Uno `Compl`) | major third (5:4) | detuned, growling | in tune |
+| Measure | Voice | Instrument | Far from tolerance | At tolerance |
+|---|---|---|---|---|
+| Feasibility (IPOPT `inf_pr`, SNOPT `Feasible`, Uno `Infeas`) | an octave below the base (1:2) | reed | detuned flat, growling, buzzy | in tune, steady, pure |
+| Optimality (IPOPT `inf_du`, SNOPT `Optimal`, Uno `Statio`) | a fifth above the base (3:2) | bowed string, with vibrato | detuned sharp, growling, buzzy | in tune, steady, pure |
+| Complementarity (Uno `Compl`) | a major third above the base (5:4) | mallet bar | detuned, growling | in tune |
 
 - **Progress** for each measure runs on a log scale from the worst value
   seen so far to its tolerance.
-- **Detuning**: the root and the fifth are pulled in opposite directions, so
+- **Detuning**: the feasibility and optimality voices are pulled in opposite directions, so
   an unconverged chord beats and sounds sour. It comes into tune as the
   measures fall, and you can hear which one is lagging.
 - **Growl**: a deep, fast amplitude flutter and a low rumble that slow and

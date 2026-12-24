@@ -1,9 +1,11 @@
 """How convergence measures become sound.
 
-The tone is a chord whose voices each stand for one convergence measure:
+The tone is a chord built on a base pitch, the chord's reference, which no
+voice plays itself. Each voice stands for one convergence measure and sounds
+a fixed interval from the base (see :data:`INTERVALS`):
 
-* feasibility is the root,
-* optimality is the fifth above it (ratio 3/2),
+* feasibility is an octave below it, a bass under the chord (1/2),
+* optimality is the fifth above it (3/2),
 * complementarity, for solvers that report it (Uno), is the major third (5/4).
 
 A measure's *progress* runs from 0, at the largest value seen so far, to 1, at
@@ -30,10 +32,22 @@ import numpy as np
 
 from .parsers import PARSERS, Iterate, Termination, Tolerances
 
-#: Voice slots in the synth: root (feasibility), fifth (optimality),
-#: third (complementarity, or the minor color of restoration), octave (lock).
+#: Voice slots in the synth: feasibility, optimality, complementarity (which
+#: also carries the minor color of restoration) and the lock tone.
 N_VOICES = 4
-ROOT, FIFTH, THIRD, LOCK = range(N_VOICES)
+FEAS, OPT, COMPL, LOCK = range(N_VOICES)
+
+#: Each voice's pitch as a multiple of the base pitch. Exact ratios, not
+#: equal-tempered semitones, so an in-tune chord is steady, without beats.
+INTERVALS = {
+    FEAS: 1 / 2,  # an octave below: the bass
+    OPT: 3 / 2,  # a fifth above
+    COMPL: 5 / 4,  # a major third above
+    LOCK: 2,  # an octave above
+}
+#: The complementarity slot's pitch during feasibility restoration: a minor
+#: third above the base, which turns the chord minor.
+RESTORATION_INTERVAL = 6 / 5
 
 #: The measures, which can be played alone or in any combination.
 VOICES = ("feasibility", "optimality", "complementarity")
@@ -108,7 +122,8 @@ class Mapper:
     Parameters
     ----------
     base_freq
-        Pitch of the root voice before any progress, in Hz.
+        The base pitch before any progress, in Hz: the chord's reference,
+        which each voice sounds a fixed interval from (:data:`INTERVALS`).
     rise_octaves
         How far the chord climbs between no progress and convergence.
     detune_cents
@@ -133,7 +148,8 @@ class Mapper:
         self.opt = Progress()
         self.compl = Progress()
         self.last: Targets = Targets()
-        self.root = self.base_freq
+        #: The base pitch now; it climbs with progress.
+        self.base = self.base_freq
 
     def _tolerances(self, it: Iterate) -> Tolerances:
         default = PARSERS[it.solver].default_tolerances if it.solver in PARSERS else Tolerances()
@@ -158,35 +174,36 @@ class Mapper:
         locked = overall >= 1.0
 
         t = Targets()
-        self.root = self.base_freq * 2.0 ** (self.rise_octaves * overall)
+        self.base = self.base_freq * 2.0 ** (self.rise_octaves * overall)
 
-        def voice(slot, c, ratio, sign, amp):
+        def voice(slot, c, sign, amp, interval=None):
             far = 1.0 - c
             cents = sign * self.detune_cents * far
-            t.freq[slot] = self.root * ratio * 2.0 ** (cents / 1200.0)
+            ratio = INTERVALS[slot] if interval is None else interval
+            t.freq[slot] = self.base * ratio * 2.0 ** (cents / 1200.0)
             t.amp[slot] = amp
             t.rough[slot] = 0.9 * far**0.7
             t.am_rate[slot] = 7.0 + 23.0 * far
             t.bright[slot] = 0.1 + 0.75 * far
 
         # Feasibility detunes flat and optimality sharp, so they beat against each other.
-        voice(ROOT, c_f, 1.0, -0.5, 0.30)
-        voice(FIFTH, c_o, 1.5, +1.0, 0.24)
+        voice(FEAS, c_f, -0.5, 0.30)
+        voice(OPT, c_o, +1.0, 0.24)
         if c_c is not None:
-            voice(THIRD, c_c, 1.25, -1.0, 0.16)
+            voice(COMPL, c_c, -1.0, 0.16)
         if it.restoration and self._plays("feasibility"):
-            voice(THIRD, min(progresses), 1.2, 0.0, 0.20)
-            t.rough[THIRD] = max(t.rough[THIRD], 0.3)
+            voice(COMPL, min(progresses), 0.0, 0.20, interval=RESTORATION_INTERVAL)
+            t.rough[COMPL] = max(t.rough[COMPL], 0.3)
         if not self._plays("feasibility"):
-            t.amp[ROOT] = 0.0
+            t.amp[FEAS] = 0.0
         if not self._plays("optimality"):
-            t.amp[FIFTH] = 0.0
+            t.amp[OPT] = 0.0
         if not (self._plays("complementarity") or (it.restoration and self._plays("feasibility"))):
-            t.amp[THIRD] = 0.0
+            t.amp[COMPL] = 0.0
         if locked:
-            voice(LOCK, 1.0, 2.0, 0.0, 0.18)
+            voice(LOCK, 1.0, 0.0, 0.18)
         else:
-            t.freq[LOCK] = self.root * 2.0
+            t.freq[LOCK] = self.base * INTERVALS[LOCK]
 
         # The growl's noise floor fades as the solution closes in.
         t.noise = 0.035 * (1.0 - overall) ** 1.5
@@ -209,16 +226,15 @@ class Mapper:
         )
 
     def tick_freq(self) -> float:
-        """Pitch of the per-iteration blip: two octaves above the current root."""
-        return self.root * 4.0
+        """Pitch of the per-iteration blip: two octaves above the current base."""
+        return self.base * 4.0
 
     def cadence(self, term: Termination) -> list[tuple[Targets, float]]:
         """Closing gestures as (targets, seconds to hold) pairs."""
         if term.success:
-            root = self.base_freq * 2.0**self.rise_octaves
+            base = self.base_freq * 2.0**self.rise_octaves
             ring = Targets(glide=0.12)
-            ratios = np.array([1.0, 1.5, 1.25, 2.0])
-            ring.freq[:] = root * ratios
+            ring.freq[:] = [base * INTERVALS[slot] for slot in range(N_VOICES)]
             ring.amp[:] = np.array([0.30, 0.24, 0.16, 0.20]) * self._mask()
             ring.bright[:] = 0.08
             ring.am_rate[:] = 5.0
@@ -226,8 +242,11 @@ class Mapper:
             return [(ring, 1.2), (fade, 1.8)]
         sour = Targets(glide=1.0)
         last = self.last
+        # Everything sags a fifth, but optimality lands a flat tritone above the
+        # base (as the detuned feasibility voice last implied it), clashing.
         sour.freq[:] = last.freq * 2.0 ** (-7.0 / 12.0)
-        sour.freq[FIFTH] = last.freq[ROOT] * 2.0 ** (-1.0 / 12.0) * 1.41
+        heard_base = last.freq[FEAS] / INTERVALS[FEAS]
+        sour.freq[OPT] = heard_base * 2.0 ** (-1.0 / 12.0) * 1.41
         sour.amp[:] = np.maximum(last.amp, [0.3, 0.24, 0.0, 0.0]) * self._mask()
         sour.rough[:] = 0.9
         sour.am_rate[:] = 4.0
