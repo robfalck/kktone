@@ -28,7 +28,7 @@ INTERVALS = {
 #: third above the base, which turns the chord minor.
 RESTORATION_INTERVAL = 6 / 5
 #: The base pitch before any progress, in Hz: a G.
-BASE_FREQ = 196.0
+BASE_FREQ = 196
 #: How far the chord climbs from far to near, in octaves.
 RISE_OCTAVES = 1.0
 #: How far out of tune a far voice is, in cents, and each voice's share of it.
