@@ -19,7 +19,7 @@ FEAS, OPT, COMPL, LOCK = range(N_VOICES)
 #: Each voice's pitch as a multiple of the base pitch. Exact ratios, not
 #: equal-tempered semitones, so an in-tune chord is steady, without beats.
 INTERVALS = {
-    FEAS: 1,  # an octave below: the bass
+    FEAS: 1 / 2,  # an octave below: the bass
     OPT: 3 / 2,  # a fifth above
     COMPL: 5 / 4,  # a major third above
     LOCK: 2,  # an octave above
@@ -29,7 +29,8 @@ INTERVALS = {
 RESTORATION_INTERVAL = 6 / 5
 #: The base pitch before any progress, in Hz: a G.
 BASE_FREQ = 196
-#: How far the chord climbs from far to near, in octaves.
+#: How far each voice climbs from far to near, in octaves. Much more than one and
+#: feasibility would climb past optimality.
 RISE_OCTAVES = 1.0
 #: How far out of tune a far voice is, in cents, and each voice's share of it.
 #: Feasibility goes flat and optimality sharp, so they beat against each other.
