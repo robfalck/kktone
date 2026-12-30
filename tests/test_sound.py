@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from kktone.cli import main
-from kktone.mapping import FEAS, INTERVALS, LOCK, OPT, Mapper
+from kktone.mapping import FEAS, INTERVALS, LOCK, OPT, Mapper, Targets
 from kktone.parsers import Iterate, Termination, Tolerances
 from kktone.synth import Synth
 
@@ -99,7 +99,7 @@ def test_failure_exit_status(tmp_path):
 
 
 class _FakeStream:
-    """Stands in for sounddevice.OutputStream, so live playback runs without audio."""
+    """Stands in for sounddevice.RawOutputStream, so live playback runs without audio."""
 
     def __init__(self, **kwargs):
         pass
@@ -121,7 +121,7 @@ def test_ctrl_c_cuts_live_playback_short(monkeypatch):
     import types
 
     monkeypatch.setitem(
-        __import__("sys").modules, "sounddevice", types.SimpleNamespace(OutputStream=_FakeStream)
+        __import__("sys").modules, "sounddevice", types.SimpleNamespace(RawOutputStream=_FakeStream)
     )
     # 530 iterations at a 1 s pace would queue almost nine minutes of playback.
     threading.Timer(0.5, _thread.interrupt_main).start()
@@ -135,7 +135,21 @@ def fake_audio(monkeypatch):
     import sys
     import types
 
-    monkeypatch.setitem(sys.modules, "sounddevice", types.SimpleNamespace(OutputStream=_FakeStream))
+    monkeypatch.setitem(
+        sys.modules, "sounddevice", types.SimpleNamespace(RawOutputStream=_FakeStream)
+    )
+
+
+def test_audio_callback_fills_the_raw_buffer(fake_audio):
+    from kktone.player import LivePerformer
+
+    p = LivePerformer(Mapper(), Synth(), pace=0.0)
+    p.synth.set_targets(Mapper().iterate(it(1.0, 1.0)))
+    out = bytearray(4 * 512)  # float32, mono
+    for _ in range(20):
+        p._callback(memoryview(out), 512, None, None)
+    assert np.abs(np.frombuffer(out, np.float32)).max() > 0.01
+    p.close()
 
 
 def test_running_solver_is_never_paced(tmp_path, fake_audio):
@@ -192,6 +206,84 @@ def test_a_burst_of_ticks_is_no_louder_than_one():
         for _ in range(n):
             s.tick(800.0)
     assert np.array_equal(one.render(512), burst.render(512))
+
+
+def test_quality_dirties_one_and_the_same_tick():
+    def spectrum(quality, freq=800.0):
+        s = Synth()
+        s.set_targets(Targets(gain=1.0))  # silent voices, full gain
+        for _ in range(20):
+            s.render(512)
+        s.tick(freq, quality)
+        out = np.concatenate([s.render(512) for _ in range(6)])
+        spec = np.abs(np.fft.rfft(out)) ** 2
+        return np.fft.rfftfreq(len(out), 1 / s.sr), spec / spec.sum()
+
+    def dirt(quality):  # share of the energy away from the tick's own pitch
+        f, spec = spectrum(quality)
+        return spec[np.abs(f - 800.0) > 200.0].sum()
+
+    assert dirt(None) == dirt(1.0)
+    assert dirt(1.0) < dirt(0.7) < dirt(0.4) < dirt(0.0)
+    for quality in (1.0, 0.7, 0.4, 0.0):
+        for freq in (800.0, 1600.0):
+            f, spec = spectrum(quality, freq)
+            # The pitch stays put, and stays the strongest part: no separate hiss.
+            assert abs(f[spec.argmax()] - freq) < 0.05 * freq
+            assert spec[f > 8 * freq].sum() < 0.1
+
+
+@pytest.mark.parametrize(
+    "quality, same_as",
+    [(-50.0, 0.0), (3.0, 1.0), (float("nan"), 1.0), (float("-inf"), 0.0), (float("inf"), 1.0)],
+)
+def test_out_of_range_quality_is_clamped(quality, same_as):
+    def render(q):
+        s = Synth()
+        s.set_targets(Targets(gain=1.0))
+        s.tick(800.0, q)
+        return np.concatenate([s.render(512) for _ in range(5)])
+
+    assert np.array_equal(render(quality), render(same_as))
+
+
+def test_only_clicks_silences_everything_else(tmp_path):
+    from kktone.mapping import parse_voices
+
+    m = Mapper(voices=parse_voices("clicks"))
+    far = m.iterate(it(1.0, 1.0, restoration=True))
+    far_pitch = m.tick_freq()
+    near = m.iterate(it(1e-7, 1e-7))  # would lock
+    for t in (far, near):
+        assert t.amp.max() == 0 and t.noise == 0 and t.gain == 1
+    assert m.tick_freq() > far_pitch  # the clicks still climb
+    for success in (True, False):
+        assert all(t.amp.max() == 0 for t, _ in m.cadence(Termination("ipopt", success, "")))
+
+    log, wav = tmp_path / "run.out", tmp_path / "run.wav"
+    log.write_text(IPOPT_LOG + "EXIT: Optimal Solution Found.\n")
+    main([str(log), "--only", "clicks", "--pace", "0.2", "--wav", str(wav)])
+    with wave.open(str(wav)) as w:
+        a = np.abs(np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(int))
+    sr = 44100
+    clicks = [a[int(s * sr) : int((s + 0.05) * sr)].max() for s in (0.0, 0.2)]
+    assert min(clicks) > 300  # the first one included
+    assert a[int(0.12 * sr) : int(0.19 * sr)].max() == 0  # silent between them
+    assert a[-int(0.05 * sr) :].max() == 0
+
+
+def test_only_clicks_adds_nothing_to_other_voices():
+    from kktone.mapping import parse_voices
+
+    a = Mapper(voices=parse_voices("primal")).iterate(it(1.0, 1.0))
+    b = Mapper(voices=parse_voices("primal,clicks")).iterate(it(1.0, 1.0))
+    assert np.array_equal(a.amp, b.amp) and a.noise == b.noise
+
+
+def test_only_clicks_without_ticks_is_an_error(capsys):
+    with pytest.raises(SystemExit):
+        main(["demo", "uno", "--only", "clicks", "--no-ticks"])
+    assert "nothing to play" in capsys.readouterr().err
 
 
 def _tail_peak(path, seconds=0.05):

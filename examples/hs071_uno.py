@@ -72,5 +72,7 @@ model.set_initial_primal_iterate(np.clip([1.0, 5.0, 5.0, 1.0], LOWER, 5.0))
 
 solver = unopy.UnoSolver()
 solver.set_preset(preset)
+# Print the step lengths and trial counts, which kktone's clicks follow.
+solver.set_option("print_extended_statistics", True)
 result = solver.optimize(model)
 print("x =", np.asarray(result.primal_solution))

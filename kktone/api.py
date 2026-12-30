@@ -33,6 +33,7 @@ class Sonifier:
         A WAV file has no clock but this one, so there it defaults to 0.01.
     voices
         Measures to play, such as ``{"feasibility"}``; ``None`` plays them all.
+        ``{"clicks"}`` plays only the click on each update.
     volume, base_freq, ticks
         As for the command line.
     """
@@ -67,8 +68,14 @@ class Sonifier:
         optimality: float,
         complementarity: float | None = None,
         restoration: bool = False,
+        quality: float | None = None,
     ) -> None:
-        """Sound one iteration."""
+        """Sound one iteration.
+
+        ``quality`` rates it from 0 (stuck) to 1 (clean) and is heard in its
+        click; :func:`~kktone.parsers.step_quality` works one out from a step
+        length or a trial count.
+        """
         self.performer.submit(
             Iterate(
                 "api",
@@ -77,6 +84,7 @@ class Sonifier:
                 optimality=optimality,
                 complementarity=complementarity,
                 restoration=restoration,
+                quality=quality,
                 tolerances=self._tol,
             )
         )

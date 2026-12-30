@@ -54,7 +54,7 @@ class Performer:
             self.iterations += 1
             self.synth.set_targets(self.mapper.iterate(event))
             if self.ticks:
-                self.synth.tick(self.mapper.tick_freq())
+                self.synth.tick(self.mapper.tick_freq(), event.quality)
             self._advance(self.pace)
         else:
             self.finished = True
@@ -91,7 +91,9 @@ class LivePerformer(Performer):
         try:
             import sounddevice as sd
 
-            self._stream = sd.OutputStream(
+            # The raw stream, because OutputStream wraps each buffer in a way that
+            # NumPy 2.5 deprecates.
+            self._stream = sd.RawOutputStream(
                 samplerate=self.synth.sr,
                 channels=1,
                 dtype="float32",
@@ -111,7 +113,7 @@ class LivePerformer(Performer):
         self._worker.start()
 
     def _callback(self, outdata, frames, time_info, status):
-        outdata[:, 0] = self.synth.render(frames)
+        outdata[:] = self.synth.render(frames).tobytes()
 
     def _run(self):
         while (event := self._queue.get()) is not None:

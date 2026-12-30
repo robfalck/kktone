@@ -20,7 +20,7 @@ import time
 from collections.abc import Iterable, Iterator
 from importlib import resources
 
-from .mapping import Mapper, parse_voices
+from .mapping import CLICKS, Mapper, parse_voices
 from .parsers import PARSERS, Iterate, Termination, make_parser
 from .player import DEFAULT_PACE, AudioUnavailable, LivePerformer, Performer, WavPerformer
 from .synth import Synth
@@ -64,13 +64,21 @@ def _add_sound_options(p: argparse.ArgumentParser) -> None:
         type=_voices,
         metavar="VOICES",
         help="play only these measures, comma-separated: feasibility (primal), "
-        "optimality (dual), complementarity (compl)",
+        "optimality (dual), complementarity (compl); or 'clicks' for just the click on "
+        "each iteration",
     )
     p.add_argument("--no-ticks", action="store_true", help="no blip on each iteration")
     p.add_argument(
         "--verbose", "-v", action="store_true", help="echo the solver's output to the terminal"
     )
     p.add_argument("--device", help="sounddevice output device name or index")
+
+
+def _parse(p: argparse.ArgumentParser, argv: list[str]) -> argparse.Namespace:
+    args = p.parse_args(argv)
+    if args.no_ticks and args.only == {CLICKS}:
+        p.error("--only clicks with --no-ticks leaves nothing to play")
+    return args
 
 
 def _voices(text: str) -> frozenset[str]:
@@ -217,6 +225,8 @@ class _Command:
             if proc is not None and proc.poll() is None:
                 proc.terminate()
                 proc.wait()
+            if proc is not None and proc.stdout is not None:
+                proc.stdout.close()
 
     @staticmethod
     def _read_pty(master: int) -> Iterator[str]:
@@ -245,7 +255,7 @@ def main(argv: list[str] | None = None) -> int:
         p = argparse.ArgumentParser(prog="kktone demo", description="Replay a bundled solver log.")
         p.add_argument("sample", choices=samples(), help="which bundled log to play")
         _add_sound_options(p)
-        args = p.parse_args(argv[1:])
+        args = _parse(p, argv[1:])
         text = resources.files("kktone.samples").joinpath(f"{args.sample}.log").read_text()
         args.solver = args.sample.split("-")[0]
         lines = text.splitlines(keepends=True)
@@ -263,7 +273,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         _add_sound_options(p)
         p.add_argument("command", nargs=argparse.REMAINDER)
-        args = p.parse_args(argv[1:])
+        args = _parse(p, argv[1:])
         cmd = args.command[1:] if args.command[:1] == ["--"] else args.command
         if not cmd:
             p.error("give a command to run after --")
@@ -287,7 +297,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("file", nargs="?", help="a solver log (default: standard input)")
     p.add_argument("--follow", "-f", action="store_true", help="keep reading FILE as it grows")
     _add_sound_options(p)
-    args = p.parse_args(argv)
+    args = _parse(p, argv)
     if args.follow and args.file is None:
         p.error("--follow needs a FILE")
 

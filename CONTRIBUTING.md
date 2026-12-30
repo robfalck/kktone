@@ -62,6 +62,9 @@ returns:
   `feasibility` (primal infeasibility), `optimality` (dual infeasibility or
   stationarity) and, if the solver reports it, `complementarity`. Set
   `restoration=True` during a feasibility restoration phase.
+  If the solver prints them, also set `step` (the fraction of the full step
+  taken) and `trials` (points tried, 1 if the first was accepted); see
+  "Rate the iterations" below.
 - a `Termination` when the solver says how it finished. `success` must mean
   the solver claims a solution. Read the solver's documentation for the
   status codes: some report a normal finish at an infeasible point with a
@@ -90,6 +93,30 @@ The three existing parsers show three ways to read a table:
 
 Rows can hold placeholders, such as Uno's `-` on the row where it switches
 phase. Return `None` for those rather than an `Iterate` with NaN values.
+
+#### Rate the iterations
+
+The click on each iteration says how good it was, from 0 (stuck: a dirty,
+distorted click) to 1 (a clean one). Do the first of these that fits the solver:
+
+- **It prints a step length or a trial count.** Set `step`, `trials` or both on
+  the `Iterate`, and the base class rates them with `step_quality`. Leave them
+  as `None` on a row with no step, such as the starting point.
+- **It is better judged another way.** Override `quality(self, it)`, which
+  `feed` calls for every `Iterate`. For example, a trust-region solver that
+  prints the ratio of actual to predicted reduction could keep it in `_feed`
+  and rate it:
+
+  ```python
+  def quality(self, it):
+      return min(1.0, max(0.0, self.ratio))
+  ```
+
+- **It prints nothing of the kind.** Do nothing. The quality is `None`, and
+  every click is clean.
+
+Rate how the step went, not how converged the point is: the voices already say
+that.
 
 ### 3. Keep auto-detection safe
 

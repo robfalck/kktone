@@ -88,7 +88,7 @@ kktone solve.log --pace 0.2
 |---|---|
 | `--solver {auto,ipopt,snopt,uno}` | output format; detected by default |
 | `--pace S` | least seconds each iteration sounds in a replay or WAV file (0.01; demos stretch short logs to 3 s); ignored when listening live |
-| `--only VOICES` | play only some measures: `feasibility` (or `primal`), `optimality` (or `dual`), `complementarity` (or `compl`), comma-separated |
+| `--only VOICES` | play only some measures: `feasibility` (or `primal`), `optimality` (or `dual`), `complementarity` (or `compl`), comma-separated; or `clicks` for just the clicks |
 | `--feas-tol`, `--opt-tol` | tolerances; by default read from the solver's output, else the solver's defaults |
 | `--base HZ` | base pitch, the reference each voice is tuned from (196 Hz, a G); feasibility sounds an octave below it |
 | `--volume` | 0 to 1 (0.5) |
@@ -108,6 +108,16 @@ unbuffered; use `python -u` when piping one. Solvers that write to a log
 file, such as pyoptsparse's `SNOPT_print.out` or IPOPT's `output_file`, can
 be followed with `--follow`.
 
+### Uno's extended statistics
+
+By default Uno prints neither step lengths nor trial counts, so kktone can't
+tell a good iteration from a poor one and only failed subproblems sound
+dirty. Turn on `print_extended_statistics` to hear the rest:
+
+```python
+solver.set_option("print_extended_statistics", True)
+```
+
 ### From Python
 
 ```python
@@ -123,6 +133,16 @@ with Sonifier(feas_tol=1e-6, opt_tol=1e-6) as tone:
 This suits solvers that don't print a usable log, through their callbacks.
 Updates are heard as they come; to replay a stored history, give `Sonifier` a
 `pace`, such as `pace=0.06`.
+
+`update` also takes a `quality` from 0 (stuck) to 1 (clean), heard in the
+iteration's tick. `step_quality` works one out from a step length, a number of
+trial points or both:
+
+```python
+from kktone import step_quality
+
+tone.update(feasibility=viol, optimality=kkt, quality=step_quality(step=0.25, trials=3))
+```
 
 ## What you hear
 
@@ -146,7 +166,13 @@ Updates are heard as they come; to replay a stored history, give `Sonifier` a
 - **Restoration**: during IPOPT's restoration phase (`r` iterations) or Uno's
   `FEAS` phase, a minor third darkens the chord.
 - **Ticks**: a short blip on every iteration, like the comparisons in a
-  sorting visualization.
+  sorting visualization. It is always the same sound, like a drop of water, and
+  how dirty it is tells you how good the iteration was: clean for a full step
+  accepted at once, more distorted as the step gets shorter or takes more tries.
+  Its pitch climbs with the chord's. IPOPT iterations are rated by
+  `alpha_pr` and `ls`, SNOPT's by `Step`. Uno's are rated by `LS` or `TR` and
+  `Steplength`, which it prints only with an option on (see
+  [Uno's extended statistics](#unos-extended-statistics)).
 - **Termination**: on success the chord resolves and rings out. On failure
   it sags, sours and fades.
 
@@ -160,6 +186,13 @@ kktone demo ipopt --only primal     # feasibility alone
 kktone demo ipopt --only dual       # optimality alone
 kktone demo ipopt                   # both together
 kktone demo uno --only compl        # complementarity, which only Uno reports
+```
+
+`--only clicks` silences the voices and the closing chord, leaving just the
+click on each iteration, to listen to the quality of the steps:
+
+```
+kktone demo ipopt --only clicks --pace 0.1
 ```
 
 ## Examples

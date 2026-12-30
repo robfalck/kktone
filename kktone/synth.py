@@ -109,7 +109,16 @@ class Synth:
         self.vib_phase = np.zeros(N_VOICES)
         self.am_phase = np.zeros(N_VOICES)
         self._noise_state = 0.0
-        self._ticks: list[list[float]] = []  # [freq, samples elapsed]
+        self._ticks: list[list] = []  # [waveform, samples elapsed]
+        # A tick has decayed to silence (e**-5) after 0.06 s.
+        self._tick_t = np.arange(int(0.06 * sample_rate)) / sample_rate
+        # The dirt in a poor iteration's tick: a wandering phase, noise smoothed to
+        # stay near the tick's pitch rather than hiss. It is the same every time,
+        # so ticks differ only by how much of it they have.
+        width = max(1, sample_rate // 1200)
+        white = np.random.default_rng(0).standard_normal(len(self._tick_t) + width - 1)
+        grit = np.convolve(white, np.ones(width) / math.sqrt(width), "valid")
+        self._grit = grit - grit[0]
         self._rng = np.random.default_rng(0)
 
     @staticmethod
@@ -128,22 +137,38 @@ class Synth:
         with self._lock:
             self.target = targets
 
-    def tick(self, freq: float) -> None:
+    def tick(self, freq: float, quality: float | None = None) -> None:
         """Queue a short blip, like the comparisons in a sorting visualization.
+
+        It is always the same drop of sound at ``freq``, and ``quality`` only sets
+        how dirty it is: 1, or ``None`` for unknown, is a clean sine, and toward 0
+        it is overdriven and its phase wanders. Values outside 0 to 1 are clamped,
+        and NaN counts as unknown.
 
         Blips queued within one block would start on the same sample and pile up
         into a loud click, so only the latest is kept.
         """
+        OVERDRIVE = 6.0  # distortion of the dirtiest tick; higher is buzzier
+        ROUGHNESS = 0.9  # how far the dirtiest tick's phase wanders, in radians; higher is grittier
+        LEVEL = 0.07  # peak loudness, before the volume; the voices are 0.16 to 0.30
+        DECAY = 0.012  # seconds to fade to about a third; _tick_t cuts the tick off at 5 times this
+        if quality is None or math.isnan(quality):
+            quality = 1.0
+        dirt = 1.0 - min(1.0, max(0.0, quality))
+        wave = np.sin(TWO_PI * freq * self._tick_t + ROUGHNESS * dirt * self._grit)
+        if dirt > 0.0:
+            drive = OVERDRIVE * dirt
+            wave = np.tanh(drive * wave) / math.tanh(drive)
+        wave *= LEVEL * np.exp(-self._tick_t / DECAY)
         with self._lock:
             self._ticks = [t for t in self._ticks if t[1] > 0]
-            self._ticks.append([freq, 0.0])
+            self._ticks.append([wave, 0])
 
     def render(self, n: int) -> np.ndarray:
         """Render the next ``n`` samples."""
         with self._lock:
             target = self.target
-            # A tick has decayed to silence (e**-5) after 0.06 s.
-            self._ticks = [t for t in self._ticks if t[1] < 0.06 * self.sr]
+            self._ticks = [t for t in self._ticks if t[1] < len(t[0])]
             ticks = [tuple(t) for t in self._ticks]
             for tk in self._ticks:
                 tk[1] += n
@@ -201,11 +226,9 @@ class Synth:
             self._noise_state = state
             out += noise_level * noise * 4.0 * (1.0 - 0.5 * rough[FEAS])
 
-        t = np.arange(n) / self.sr
-        for tick_freq, elapsed in ticks:
-            t0 = elapsed / self.sr
-            env = np.exp(-(t + t0) / 0.012)
-            out += 0.07 * env * np.sin(TWO_PI * tick_freq * (t + t0))
+        for tick, elapsed in ticks:
+            part = tick[elapsed : elapsed + n]
+            out[: len(part)] += part
 
         # Squaring the linear ramp makes the fade sound even to the ear.
         out *= interp("gain")[0] ** 2 * self.volume
