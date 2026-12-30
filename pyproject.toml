@@ -91,6 +91,8 @@ hs071-uno = { cmd = "kktone run -- python examples/hs071_uno.py", description = 
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# kktone should run without warnings, its dependencies' included.
+filterwarnings = ["error"]
 
 [tool.ruff]
 line-length = 100

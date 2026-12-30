@@ -51,7 +51,10 @@ RESTORATION_INTERVAL = 6 / 5
 
 #: The measures, which can be played alone or in any combination.
 VOICES = ("feasibility", "optimality", "complementarity")
-#: Other names a measure goes by.
+#: Asked for alone, plays the click on each iteration and nothing else. The
+#: clicks sound with any other choice of voices too.
+CLICKS = "clicks"
+#: Names accepted for each measure, and for the clicks.
 VOICE_ALIASES = {
     "feasibility": "feasibility",
     "feas": "feasibility",
@@ -62,6 +65,8 @@ VOICE_ALIASES = {
     "stationarity": "optimality",
     "complementarity": "complementarity",
     "compl": "complementarity",
+    "clicks": CLICKS,
+    "ticks": CLICKS,
 }
 
 
@@ -133,7 +138,8 @@ class Mapper:
     voices
         Measures to play, from :data:`VOICES`; ``None`` plays them all. With a
         subset, the climb in pitch and the lock follow only those measures,
-        so each can be heard on its own.
+        so each can be heard on its own. ``{"clicks"}`` silences everything but
+        the clicks, whose pitch then follows every measure.
     """
 
     base_freq: float = 196.0
@@ -207,8 +213,22 @@ class Mapper:
 
         # The growl's noise floor fades as the solution closes in.
         t.noise = 0.035 * (1.0 - overall) ** 1.5
+        if self.clicks_only:
+            t.amp[:] = 0.0
+            t.noise = 0.0
+            t.glide = 0.001  # so the first click isn't lost in a fade-in
         self.last = t
         return t
+
+    @property
+    def clicks_only(self) -> bool:
+        """Whether the clicks are all there is to hear."""
+        return self.voices == {CLICKS}
+
+    def _let_click_ring(self) -> list[tuple[Targets, float]]:
+        """The ending when only clicks play: silence, once the last has died away."""
+        silent = Targets(glide=0.001)
+        return [(silent, 0.08), (Targets(gain=0.0, glide=0.01), 0.05)]
 
     def _plays(self, name: str) -> bool:
         return self.voices is None or name in self.voices
@@ -231,6 +251,8 @@ class Mapper:
 
     def cadence(self, term: Termination) -> list[tuple[Targets, float]]:
         """Closing gestures as (targets, seconds to hold) pairs."""
+        if self.clicks_only:
+            return self._let_click_ring()
         if term.success:
             base = self.base_freq * 2.0**self.rise_octaves
             ring = Targets(glide=0.12)
@@ -261,5 +283,7 @@ class Mapper:
 
     def fade_out(self) -> list[tuple[Targets, float]]:
         """Fade whatever is playing, for a stream that ends without a termination message."""
+        if self.clicks_only:
+            return self._let_click_ring()
         t = Targets(**{**self.last.__dict__, "gain": 0.0, "glide": 0.6})
         return [(t, 0.8)]

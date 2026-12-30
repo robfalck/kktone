@@ -27,6 +27,13 @@ class Iterate:
     complementarity: float | None = None
     objective: float | None = None
     restoration: bool = False
+    #: Fraction of the full step that was taken, when the solver reports it.
+    step: float | None = None
+    #: Trial points the step took, 1 being accepted at once, when reported.
+    trials: int | None = None
+    #: How good the iteration was, from 0 (stuck) to 1 (a clean, full step);
+    #: heard in its click. ``None`` is unknown. See :meth:`Parser.quality`.
+    quality: float | None = None
     #: Tolerances read from the solver's own output, when it printed them.
     tolerances: Tolerances | None = None
 
@@ -57,8 +64,34 @@ def to_float(text: str) -> float:
         return math.nan
 
 
+#: Factors of ten a step can be cut by before its quality reaches 0.
+QUALITY_DECADES = 4.0
+
+
+def step_quality(step: float | None = None, trials: int | None = None) -> float | None:
+    """Rate an iteration from 0 (stuck) to 1 (a full step, accepted at once).
+
+    ``step`` is the fraction of the full step taken, rated on a log scale: 1 for
+    a full step, 0.5 for a hundredth of one, 0 for a ten-thousandth or less.
+    ``trials`` counts the points tried; each after the first costs as much as
+    halving the step. Given both, the worse one counts. Given neither, the
+    quality is unknown, ``None``.
+    """
+    lost = []  # factors of ten
+    if step is not None and not math.isnan(step):
+        lost.append(-math.log10(step) if step > 0 else math.inf)
+    if trials is not None:
+        lost.append((trials - 1) * math.log10(2.0))
+    if not lost:
+        return None
+    return min(1.0, max(0.0, 1.0 - max(lost) / QUALITY_DECADES))
+
+
 class Parser:
-    """Base class for solver output parsers."""
+    """Base class for solver output parsers.
+
+    A subclass implements :meth:`_feed`, and may override :meth:`quality`.
+    """
 
     name = "generic"
     #: Tolerances used when neither the user nor the output gives one.
@@ -73,7 +106,18 @@ class Parser:
         event = self._feed(line)
         if isinstance(event, Iterate):
             event.tolerances = Tolerances(self.tolerances.feasibility, self.tolerances.optimality)
+            if event.quality is None:
+                event.quality = self.quality(event)
         return event
+
+    def quality(self, it: Iterate) -> float | None:
+        """Rate an iteration from 0 (stuck) to 1 (clean), or ``None`` if unknown.
+
+        The default rates ``it.step`` and ``it.trials`` with :func:`step_quality`.
+        Override it for a solver whose iterations are better judged another way,
+        such as by a trust region's ratio of actual to predicted reduction.
+        """
+        return step_quality(it.step, it.trials)
 
     def _feed(self, line: str) -> Iterate | Termination | None:
         raise NotImplementedError
@@ -84,7 +128,8 @@ class IpoptParser(Parser):
 
     ``inf_pr`` is the feasibility measure and ``inf_du`` the optimality
     measure. A trailing ``r`` on the iteration number marks the restoration
-    phase.
+    phase. ``alpha_pr`` is the step and ``ls`` the number of trials; iteration
+    0, the starting point, has no step.
     """
 
     name = "ipopt"
@@ -93,6 +138,8 @@ class IpoptParser(Parser):
     _header = re.compile(r"^\s*iter\s+objective\s+inf_pr\s+inf_du")
     # A negative objective fills the space after the ``r``: ``124r-9.5946287e-02``.
     _row = re.compile(rf"^\s*(\d+)(?:(r)\s*|\s+)({_NUM}|nan|inf)\s+(\S+)\s+(\S+)\s", re.IGNORECASE)
+    # After inf_du: lg(mu), ||d||, lg(rg), alpha_du, alpha_pr with a letter, and ls.
+    _step = re.compile(rf"\s*(?:\S+\s+){{4}}({_NUM})[^\s\d]?\s*(\d+)")
     _exit = re.compile(r"^\s*EXIT:\s*(.*?)\s*$")
     _tol = re.compile(rf"^\s*tol\s*=\s*({_NUM})")
     _success = ("Optimal Solution Found", "Solved To Acceptable Level")
@@ -109,6 +156,8 @@ class IpoptParser(Parser):
             msg = m.group(1)
             return Termination(self.name, any(s in msg for s in self._success), msg)
         if self.active and (m := self._row.match(line)):
+            s = self._step.match(line, m.end())
+            trials = int(s.group(2)) if s else 0
             return Iterate(
                 self.name,
                 int(m.group(1)),
@@ -116,6 +165,8 @@ class IpoptParser(Parser):
                 optimality=to_float(m.group(5)),
                 objective=to_float(m.group(3)),
                 restoration=bool(m.group(2)),
+                step=to_float(s.group(1)) if s and trials else None,
+                trials=trials or None,
             )
         return None
 
@@ -123,10 +174,18 @@ class IpoptParser(Parser):
 class UnoParser(Parser):
     """Uno's iteration log: ``Iter Phase Objective Infeas Statio Compl ...``.
 
-    Columns are located by name from the header, so presets that add or drop
-    columns still parse. ``Infeas`` is feasibility, ``Statio`` optimality and
-    ``Compl`` complementarity; phase ``FEAS`` is the feasibility restoration
-    phase.
+    Columns are fixed-width and located by name from the header, so presets and
+    options that add or drop columns still parse. ``Infeas`` is feasibility,
+    ``Statio`` optimality and ``Compl`` complementarity; phase ``FEAS`` is the
+    feasibility restoration phase.
+
+    With Uno's ``print_extended_statistics`` option on, iterations are rated.
+    ``LS`` or ``TR`` counts the trials, and a line search prints its
+    ``Steplength``. A trust region's ``Radius`` is not used: each rejected trial
+    already shrinks it, and it also shrinks as an SLP method converges normally,
+    which is no fault of the step. With or without the option, a row that ends in
+    a failure, such as ``infeasible`` or ``small step length``, has no measures to
+    play, so the iteration that recovers from it is rated 0.
 
     Uno reports ``Optimization status: Success`` whenever its algorithm ended
     normally, including at an infeasible stationary point; whether the point
@@ -137,7 +196,8 @@ class UnoParser(Parser):
     name = "uno"
     default_tolerances = Tolerances(1e-8, 1e-8)
 
-    _header = re.compile(r"^\s*Iter\s+Phase\s+")
+    _header = re.compile(r"^\s*Iter\s+(?:\S.*\s)?Phase\s+")
+    _column = re.compile(r"\S+(?: \S+)*")  # one space can be part of a name: "Prim reg"
     _status = re.compile(r"^\s*Optimization status:\s*(.*?)\s*$")
     _solution = re.compile(r"^\s*Solution status:\s*(.*?)\s*$")
     _tol = re.compile(rf"^\s*(primal_tolerance|tolerance)\s*=\s*({_NUM})")
@@ -145,8 +205,9 @@ class UnoParser(Parser):
 
     def __init__(self):
         super().__init__()
-        self.columns: dict[str, int] = {}
+        self.columns: dict[str, slice] = {}
         self._optimization_status: str | None = None
+        self._failed = False
 
     def _feed(self, line):
         if m := self._tol.match(line):
@@ -160,7 +221,12 @@ class UnoParser(Parser):
             self.tolerances.optimality = to_float(m.group(1))
             return None
         if self._header.match(line):
-            self.columns = {name.lower(): i for i, name in enumerate(line.split())}
+            # Columns are fixed-width and left-aligned: each runs to the next one's start.
+            found = list(self._column.finditer(line))
+            ends = [m.start() for m in found[1:]] + [None]
+            self.columns = {
+                m.group().lower(): slice(m.start(), end) for m, end in zip(found, ends, strict=True)
+            }
             self.active = {"iter", "infeas", "statio"} <= self.columns.keys()
             return None
         if m := self._status.match(line):
@@ -175,29 +241,36 @@ class UnoParser(Parser):
             return Termination(self.name, solution.lower() == "feasible kkt point", solution)
         if not self.active:
             return None
-        tokens = line.split()
-        if not tokens or not tokens[0].isdigit():
+        cells = {name: line[where].strip() for name, where in self.columns.items()}
+        if not cells["iter"].isdigit():
             return None
-        col = self.columns
 
         def get(name):
-            i = col.get(name)
-            return to_float(tokens[i]) if i is not None and i < len(tokens) else None
+            """A cell's value: NaN if it isn't a number, ``None`` if there is no such column."""
+            return to_float(cells[name]) if name in cells else None
 
         feas, opt = get("infeas"), get("statio")
         # Uno prints "-" in place of values on the row where it switches phase.
-        if feas is None or opt is None or math.isnan(feas) or math.isnan(opt):
+        if math.isnan(feas) or math.isnan(opt):
+            self._failed = not cells.get("status", "").startswith(":)")
             return None
-        phase_i = col.get("phase")
-        phase = tokens[phase_i] if phase_i is not None and phase_i < len(tokens) else ""
+        iteration = int(cells["iter"])
+        if iteration == 0:
+            self._failed = False
+        failed, self._failed = self._failed, False
+        step = get("steplength")
+        trials = get("ls") if "ls" in cells else get("tr")
         return Iterate(
             self.name,
-            int(tokens[0]),
+            iteration,
             feasibility=feas,
             optimality=opt,
             complementarity=get("compl"),
             objective=get("objective"),
-            restoration=phase.upper().startswith("FEAS"),
+            restoration=cells.get("phase", "").upper().startswith("FEAS"),
+            step=None if step is None or math.isnan(step) else step,
+            trials=None if trials is None or math.isnan(trials) else int(trials),
+            quality=0.0 if failed else None,
         )
 
 
@@ -209,7 +282,8 @@ class SnoptParser(Parser):
     the first major iteration, ``Penalty`` until it is needed) and so a row's
     token count varies. A feasibility value in parentheses means it already
     satisfies the tolerance. Minor iteration logs have their own headers, which
-    switch the parser off until the major header returns.
+    switch the parser off until the major header returns. ``Step`` rates each
+    iteration.
     """
 
     name = "snopt"
@@ -276,12 +350,14 @@ class SnoptParser(Parser):
         if math.isnan(feas_v) or math.isnan(opt_v):
             return None
         merit = self._cell(line, "MeritFunction") if "MeritFunction" in self.spans else None
+        step = self._cell(line, "Step") if "Step" in self.spans else None
         return Iterate(
             self.name,
             int(major),
             feasibility=feas_v,
             optimality=opt_v,
             objective=to_float(merit) if merit else None,
+            step=to_float(step) if step else None,
         )
 
 
