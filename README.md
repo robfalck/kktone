@@ -148,8 +148,8 @@ tone.update(feasibility=viol, optimality=kkt, quality=step_quality(step=0.25, tr
 
 | Measure | Voice | Instrument | Far from tolerance | At tolerance |
 |---|---|---|---|---|
-| Feasibility (IPOPT `inf_pr`, SNOPT `Feasible`, Uno `Infeas`) | an octave below the base (1:2) | reed | detuned flat, growling, buzzy | in tune, steady, pure |
-| Optimality (IPOPT `inf_du`, SNOPT `Optimal`, Uno `Statio`) | a fifth above the base (3:2) | bowed string, with vibrato | detuned sharp, growling, buzzy | in tune, steady, pure |
+| Feasibility (IPOPT `inf_pr`, SNOPT `Feasible`, Uno `Infeas`) | an octave below the base (1:2) | a whale's moan | detuned flat, growling, swaying slowly | in tune, steady, pure |
+| Optimality (IPOPT `inf_du`, SNOPT `Optimal`, Uno `Statio`) | a fifth above the base (3:2) | a whale's cry | detuned sharp, growling, swaying faster | in tune, steady, pure |
 | Complementarity (Uno `Compl`) | a major third above the base (5:4) | mallet bar | detuned, growling | in tune |
 
 - **Progress** for each measure runs on a log scale from the worst value
@@ -159,6 +159,9 @@ tone.update(feasibility=viol, optimality=kkt, quality=step_quality(step=0.25, tr
   measures fall, and you can hear which one is lagging.
 - **Growl**: a deep, fast amplitude flutter and a low rumble that slow and
   fade as the solution closes in. This is the Sidewinder part.
+- **Loudness**: a voice is loud when its measure changes. When it doesn't, or
+  between the iterations of a slow solver, the voice falls back to a quarter
+  of its level within a few seconds, so a long stall doesn't wear on you.
 - **Pitch**: the whole chord climbs up to an octave, following the
   least-converged measure.
 - **Lock**: once every measure is inside its tolerance, an octave voice joins
@@ -232,6 +235,11 @@ default), `ipopt` or `filterslp`.
 All are real runs except `snopt`, which was written in SNOPT 7's
 major-iteration log format to exercise the parser, because no SNOPT run was
 at hand. It should be replaced with a real `SNOPT_print.out` excerpt.
+
+## Tuning the sound
+
+The pitches, loudness, growl, clicks, endings and instruments are set in
+[`kktone/constants.py`](kktone/constants.py), each with a note on what it does.
 
 ## Contributing
 

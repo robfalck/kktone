@@ -9,12 +9,10 @@ import wave
 
 import numpy as np
 
+from .constants import DEFAULT_PACE
 from .mapping import Mapper, Targets
 from .parsers import Iterate, Termination
 from .synth import Synth
-
-#: Least seconds each iteration of a replay or a WAV file sounds.
-DEFAULT_PACE = 0.01
 
 
 class AudioUnavailable(RuntimeError):
