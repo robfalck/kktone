@@ -91,7 +91,8 @@ class IpoptParser(Parser):
     default_tolerances = Tolerances(1e-8, 1e-8)
 
     _header = re.compile(r"^\s*iter\s+objective\s+inf_pr\s+inf_du")
-    _row = re.compile(rf"^\s*(\d+)(r?)\s+({_NUM}|nan|inf)\s+(\S+)\s+(\S+)\s", re.IGNORECASE)
+    # A negative objective fills the space after the ``r``: ``124r-9.5946287e-02``.
+    _row = re.compile(rf"^\s*(\d+)(?:(r)\s*|\s+)({_NUM}|nan|inf)\s+(\S+)\s+(\S+)\s", re.IGNORECASE)
     _exit = re.compile(r"^\s*EXIT:\s*(.*?)\s*$")
     _tol = re.compile(rf"^\s*tol\s*=\s*({_NUM})")
     _success = ("Optimal Solution Found", "Solved To Acceptable Level")

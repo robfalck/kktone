@@ -56,8 +56,8 @@ def test_demo_renders_wav(tmp_path, capsys):
     assert main(["demo", "uno", "--wav", str(path)]) == 0
     with wave.open(str(path)) as w:
         seconds = w.getnframes() / w.getframerate()
-    # 44 iterations at 0.06 s plus the closing cadence.
-    assert 44 * 0.06 < seconds < 44 * 0.06 + 4.0
+    # 44 iterations stretched to 3 s, plus the closing cadence.
+    assert 3.0 < seconds < 3.0 + 4.0
 
 
 def test_run_passes_through_the_commands_exit_status(tmp_path):
@@ -130,6 +130,70 @@ def test_ctrl_c_cuts_live_playback_short(monkeypatch):
     assert time.perf_counter() - t0 < 3.0
 
 
+@pytest.fixture
+def fake_audio(monkeypatch):
+    import sys
+    import types
+
+    monkeypatch.setitem(sys.modules, "sounddevice", types.SimpleNamespace(OutputStream=_FakeStream))
+
+
+def test_running_solver_is_never_paced(tmp_path, fake_audio):
+    import sys
+    import time
+    from importlib import resources
+
+    log = resources.files("kktone.samples").joinpath("ipopt.log")
+    script = tmp_path / "solver.py"
+    script.write_text(f"import sys\nsys.stdout.write(open({str(log)!r}).read())\n")
+    t0 = time.perf_counter()
+    # Paced, these 530 iterations would take almost nine minutes.
+    assert main(["run", "--pace", "1.0", "--", sys.executable, str(script)]) == 0
+    assert time.perf_counter() - t0 < 10.0  # startup and the 3 s closing chord
+
+
+def test_live_updates_are_heard_at_once(fake_audio):
+    import time
+
+    from kktone import Sonifier
+
+    with Sonifier() as tone:
+        for k in range(500):
+            tone.update(feasibility=1.0, optimality=10.0 ** (-k / 100))
+        tone.update(feasibility=1e-7, optimality=1e-7)
+        deadline = time.perf_counter() + 2.0
+        while tone.performer.iterations < 501 and time.perf_counter() < deadline:
+            time.sleep(0.01)
+        assert tone.performer.iterations == 501
+        assert tone.performer.synth.target.amp[LOCK] > 0  # playing the newest update
+
+
+def test_redirected_file_is_a_replay_but_a_pipe_is_live(tmp_path):
+    import io
+    import os
+
+    from kktone.cli import _is_regular_file
+
+    log = tmp_path / "run.out"
+    log.write_text(IPOPT_LOG)
+    with open(log) as f:
+        assert _is_regular_file(f)
+    r, w = os.pipe()
+    os.close(w)
+    with open(r) as f:
+        assert not _is_regular_file(f)
+    assert not _is_regular_file(io.StringIO())
+
+
+def test_a_burst_of_ticks_is_no_louder_than_one():
+    one, burst = Synth(), Synth()
+    for s, n in ((one, 1), (burst, 100)):
+        s.set_targets(Mapper().iterate(it(1.0, 1.0)))
+        for _ in range(n):
+            s.tick(800.0)
+    assert np.array_equal(one.render(512), burst.render(512))
+
+
 def _tail_peak(path, seconds=0.05):
     with wave.open(str(path)) as w:
         a = np.frombuffer(w.readframes(w.getnframes()), "<i2")
@@ -151,7 +215,8 @@ def test_every_ending_fades_to_silence(tmp_path, ending):
     log = tmp_path / "run.out"
     log.write_text(IPOPT_LOG + ending)
     wav = tmp_path / "run.wav"
-    main([str(log), "--wav", str(wav)])
+    # Two iterations at the default pace would end before the sound fades in.
+    main([str(log), "--wav", str(wav), "--pace", "0.06"])
     tail, peak = _tail_peak(wav)
     assert peak > 1000 and tail == 0
 

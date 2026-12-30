@@ -160,3 +160,12 @@ def test_uno_skips_the_placeholder_row_at_a_phase_switch():
     )
     its = [e for e in events("uno", text)[0] if isinstance(e, Iterate)]
     assert [i.iteration for i in its] == [0, 1]
+
+
+def test_ipopt_restoration_row_with_a_negative_objective():
+    # The minus sign takes the space after the "r". From CUTEst problem A2NSDSSL.
+    p = make_parser("ipopt")
+    p.feed("iter    objective    inf_pr   inf_du lg(mu)  ||d||  lg(rg) alpha_du alpha_pr  ls\n")
+    e = p.feed(" 124r-9.5946287e-02 3.64e-09 1.00e+03  -8.4 0.00e+00  -9.5 0.00e+00 0.00e+00R  1\n")
+    assert e.iteration == 124 and e.restoration
+    assert (e.objective, e.feasibility, e.optimality) == (-9.5946287e-02, 3.64e-09, 1.00e3)
