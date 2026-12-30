@@ -11,9 +11,10 @@ Example
 
 from __future__ import annotations
 
+from .constants import BASE_FREQ, DEFAULT_PACE, DEFAULT_VOLUME
 from .mapping import Mapper
 from .parsers import Iterate, Termination, Tolerances
-from .player import DEFAULT_PACE, LivePerformer, Performer, WavPerformer
+from .player import LivePerformer, Performer, WavPerformer
 from .synth import Synth
 
 
@@ -44,8 +45,8 @@ class Sonifier:
         opt_tol: float = 1e-6,
         wav: str | None = None,
         pace: float | None = None,
-        volume: float = 0.5,
-        base_freq: float = 196.0,
+        volume: float = DEFAULT_VOLUME,
+        base_freq: float = BASE_FREQ,
         ticks: bool = True,
         voices: set[str] | None = None,
     ):

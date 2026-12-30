@@ -8,65 +8,24 @@ from __future__ import annotations
 
 import math
 import threading
-from dataclasses import dataclass
 
 import numpy as np
 
-from .mapping import COMPL, FEAS, LOCK, N_VOICES, OPT, Targets
+from .constants import (
+    CLICK_DECAY,
+    CLICK_LEVEL,
+    CLICK_OVERDRIVE,
+    CLICK_ROUGHNESS,
+    DEFAULT_VOLUME,
+    FEAS,
+    N_VOICES,
+    RESTING_LEVEL,
+    TIMBRES,
+    Timbre,
+)
+from .mapping import Targets
 
 TWO_PI = 2.0 * math.pi
-
-
-@dataclass(frozen=True)
-class Timbre:
-    """One voice's instrument: its partials and how it moves.
-
-    ``ratios`` are the partials' frequencies as multiples of the voice's pitch
-    and ``weights`` their loudness when fully bright. ``order`` ranks each
-    partial for darkening: a partial of order n is scaled by ``g**n``, where
-    ``g`` grows with the voice's ``bright`` target, so a dull voice keeps its
-    lowest partials, and with them its character, while the upper ones fade.
-    ``vibrato`` is a pitch wobble's depth (a fraction of the pitch) and
-    ``vibrato_rate`` its speed in Hz.
-    """
-
-    ratios: tuple[float, ...]
-    weights: tuple[float, ...]
-    order: tuple[float, ...]
-    vibrato: float = 0.0
-    vibrato_rate: float = 5.5
-
-
-#: Feasibility is a reed: odd harmonics, hollow like a clarinet's low register.
-REED = Timbre(
-    ratios=(1, 2, 3, 4, 5, 6, 7),
-    weights=(1.0, 0.04, 0.75, 0.03, 0.5, 0.02, 0.3),
-    order=(0, 1, 1, 2, 2, 3, 3),
-)
-#: Optimality is a bowed string: every harmonic, strong up high, with vibrato.
-STRING = Timbre(
-    ratios=(1, 2, 3, 4, 5, 6, 7),
-    weights=(1.0, 0.8, 0.6, 0.5, 0.4, 0.33, 0.28),
-    order=(0, 1, 2, 3, 4, 5, 6),
-    vibrato=0.006,
-    vibrato_rate=5.5,
-)
-#: Complementarity (and restoration's minor third) is a mallet bar, tuned like
-#: a vibraphone's to partials at 1, 4 and 10 times its pitch: glassy, bell-like.
-BAR = Timbre(
-    ratios=(1, 4, 10, 1, 1, 1, 1),
-    weights=(1.0, 0.45, 0.2, 0.0, 0.0, 0.0, 0.0),
-    order=(0, 1, 2, 0, 0, 0, 0),
-)
-#: The lock tone stays nearly a sine, the seeker's clean tone.
-PURE = Timbre(
-    ratios=(1, 2, 3, 4, 5, 6, 7),
-    weights=(1.0, 0.12, 0.03, 0.0, 0.0, 0.0, 0.0),
-    order=(0, 1, 2, 0, 0, 0, 0),
-)
-
-#: The instrument in each voice slot.
-TIMBRES = {FEAS: REED, OPT: STRING, COMPL: BAR, LOCK: PURE}
 
 
 class Synth:
@@ -88,7 +47,7 @@ class Synth:
     def __init__(
         self,
         sample_rate: int = 44100,
-        volume: float = 0.5,
+        volume: float = DEFAULT_VOLUME,
         timbres: dict[int, Timbre] | None = None,
     ):
         self.sr = sample_rate
@@ -104,14 +63,16 @@ class Synth:
         self._lock = threading.Lock()
         self.target = Targets(gain=0.0)
         self._cur = self._params(Targets(gain=0.0))
+        # Each voice's level: raised by news, then sinking to RESTING_LEVEL.
+        self._level = np.full(N_VOICES, RESTING_LEVEL)
         # One phase per partial, since inharmonic partials can't share a wrapped phase.
         self.phase = np.zeros(self.ratio.shape[:2])
         self.vib_phase = np.zeros(N_VOICES)
         self.am_phase = np.zeros(N_VOICES)
         self._noise_state = 0.0
         self._ticks: list[list] = []  # [waveform, samples elapsed]
-        # A tick has decayed to silence (e**-5) after 0.06 s.
-        self._tick_t = np.arange(int(0.06 * sample_rate)) / sample_rate
+        # A tick has all but decayed to silence (e**-5) after five decay times.
+        self._tick_t = np.arange(round(5 * CLICK_DECAY * sample_rate)) / sample_rate
         # The dirt in a poor iteration's tick: a wandering phase, noise smoothed to
         # stay near the tick's pitch rather than hiss. It is the same every time,
         # so ticks differ only by how much of it they have.
@@ -129,6 +90,7 @@ class Synth:
             "rough": np.array(t.rough, float),
             "am_rate": np.array(t.am_rate, float),
             "bright": np.array(t.bright, float),
+            "sway": np.array(t.sway, float),
             "noise": np.array([t.noise], float),
             "gain": np.array([t.gain], float),
         }
@@ -136,6 +98,8 @@ class Synth:
     def set_targets(self, targets: Targets) -> None:
         with self._lock:
             self.target = targets
+            level = RESTING_LEVEL + (1.0 - RESTING_LEVEL) * targets.news
+            self._level = np.maximum(self._level, level)
 
     def tick(self, freq: float, quality: float | None = None) -> None:
         """Queue a short blip, like the comparisons in a sorting visualization.
@@ -148,18 +112,14 @@ class Synth:
         Blips queued within one block would start on the same sample and pile up
         into a loud click, so only the latest is kept.
         """
-        OVERDRIVE = 6.0  # distortion of the dirtiest tick; higher is buzzier
-        ROUGHNESS = 0.9  # how far the dirtiest tick's phase wanders, in radians; higher is grittier
-        LEVEL = 0.07  # peak loudness, before the volume; the voices are 0.16 to 0.30
-        DECAY = 0.012  # seconds to fade to about a third; _tick_t cuts the tick off at 5 times this
         if quality is None or math.isnan(quality):
             quality = 1.0
         dirt = 1.0 - min(1.0, max(0.0, quality))
-        wave = np.sin(TWO_PI * freq * self._tick_t + ROUGHNESS * dirt * self._grit)
+        wave = np.sin(TWO_PI * freq * self._tick_t + CLICK_ROUGHNESS * dirt * self._grit)
         if dirt > 0.0:
-            drive = OVERDRIVE * dirt
+            drive = CLICK_OVERDRIVE * dirt
             wave = np.tanh(drive * wave) / math.tanh(drive)
-        wave *= LEVEL * np.exp(-self._tick_t / DECAY)
+        wave *= CLICK_LEVEL * np.exp(-self._tick_t / CLICK_DECAY)
         with self._lock:
             self._ticks = [t for t in self._ticks if t[1] > 0]
             self._ticks.append([wave, 0])
@@ -168,11 +128,16 @@ class Synth:
         """Render the next ``n`` samples."""
         with self._lock:
             target = self.target
+            level = self._level
+            sink = math.exp(-n / (target.rest * self.sr))
+            self._level = RESTING_LEVEL + (level - RESTING_LEVEL) * sink
             self._ticks = [t for t in self._ticks if t[1] < len(t[0])]
             ticks = [tuple(t) for t in self._ticks]
             for tk in self._ticks:
                 tk[1] += n
         goal = self._params(target)
+        goal["amp"] *= level
+        goal["noise"] *= level.max()
         alpha = 1.0 - math.exp(-n / max(target.glide * self.sr, 1.0))
         prev = self._cur
         cur = {k: prev[k] + alpha * (goal[k] - prev[k]) for k in prev}
@@ -198,7 +163,7 @@ class Synth:
         steps = np.arange(1, n + 1)[None, :]
         vib_phase = self.vib_phase[:, None] + TWO_PI * self.vib_rate * steps / self.sr
         self.vib_phase = vib_phase[:, -1] % TWO_PI
-        freq = freq * (1.0 + self.vib_depth * np.sin(vib_phase))
+        freq = freq * (1.0 + self.vib_depth * interp("sway") * np.sin(vib_phase))
 
         inc = TWO_PI * np.cumsum(self.ratio * freq[None, :, :], axis=2) / self.sr
         phase = self.phase[:, :, None] + inc

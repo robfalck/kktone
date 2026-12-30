@@ -13,6 +13,8 @@ import math
 import re
 from dataclasses import dataclass
 
+from .constants import QUALITY_DECADES
+
 _NUM = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eEdD][-+]?\d+)?"
 
 
@@ -62,10 +64,6 @@ def to_float(text: str) -> float:
         return float(text)
     except ValueError:
         return math.nan
-
-
-#: Factors of ten a step can be cut by before its quality reaches 0.
-QUALITY_DECADES = 4.0
 
 
 def step_quality(step: float | None = None, trials: int | None = None) -> float | None:

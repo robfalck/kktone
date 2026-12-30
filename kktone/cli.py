@@ -20,14 +20,13 @@ import time
 from collections.abc import Iterable, Iterator
 from importlib import resources
 
+from .constants import BASE_FREQ, DEFAULT_PACE, DEFAULT_VOLUME, DEMO_SECONDS
 from .mapping import CLICKS, Mapper, parse_voices
 from .parsers import PARSERS, Iterate, Termination, make_parser
-from .player import DEFAULT_PACE, AudioUnavailable, LivePerformer, Performer, WavPerformer
+from .player import AudioUnavailable, LivePerformer, Performer, WavPerformer
 from .synth import Synth
 
 SOLVERS = ["auto", *PARSERS]
-#: Least seconds of iterations a demo plays when --pace is not given.
-DEMO_SECONDS = 3.0
 
 
 def samples() -> list[str]:
@@ -46,7 +45,8 @@ def _add_sound_options(p: argparse.ArgumentParser) -> None:
         type=float,
         default=None,
         metavar="S",
-        help="least seconds each iteration sounds in a replay or WAV file (default 0.01; "
+        help="least seconds each iteration sounds in a replay or WAV file "
+        f"(default {DEFAULT_PACE:g}; "
         "demos stretch short logs); a running solver is always heard as it iterates",
     )
     p.add_argument("--feas-tol", type=float, help="feasibility tolerance (default: from solver)")
@@ -54,11 +54,13 @@ def _add_sound_options(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--base",
         type=float,
-        default=196.0,
+        default=BASE_FREQ,
         metavar="HZ",
-        help="base pitch the voices are tuned from; feasibility is an octave below (default 196)",
+        help="base pitch the voices are tuned from (default %(default)g)",
     )
-    p.add_argument("--volume", type=float, default=0.5, help="0 to 1 (default 0.5)")
+    p.add_argument(
+        "--volume", type=float, default=DEFAULT_VOLUME, help="0 to 1 (default %(default)g)"
+    )
     p.add_argument(
         "--only",
         type=_voices,

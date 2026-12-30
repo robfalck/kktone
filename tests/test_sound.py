@@ -4,7 +4,8 @@ import numpy as np
 import pytest
 
 from kktone.cli import main
-from kktone.mapping import FEAS, INTERVALS, LOCK, OPT, Mapper, Targets
+from kktone.constants import COMPL, FEAS, INTERVALS, LOCK, OPT
+from kktone.mapping import Mapper, Targets
 from kktone.parsers import Iterate, Termination, Tolerances
 from kktone.synth import Synth
 
@@ -349,8 +350,6 @@ def test_solver_output_is_echoed_only_when_verbose(tmp_path, capsys, flag):
 
 def _solo_spectrum(slot, seconds=1.0, sr=44100):
     """Render one voice alone, held still and dull, and return its spectrum."""
-    from kktone.mapping import Targets
-
     s = Synth(sample_rate=sr)
     t = Targets(glide=0.001)
     t.freq[:] = 220.0
@@ -362,26 +361,50 @@ def _solo_spectrum(slot, seconds=1.0, sr=44100):
     return np.fft.rfftfreq(len(out), 1 / sr), spec
 
 
+def test_voices_sway_only_far_from_tolerance():
+    m = Mapper()
+    far, near = m.iterate(it(1.0, 1.0)), m.iterate(it(1e-7, 1e-7))
+    assert far.sway[FEAS] == far.sway[OPT] == 1.0
+    assert near.sway.max() == 0
+
+
+def test_a_voice_falls_back_when_its_measure_stops_changing():
+    m = Mapper()
+    first = m.iterate(it(1.0, 1.0))
+    assert first.news[FEAS] == first.news[OPT] == 1.0
+    t = m.iterate(it(1.0, 1e-2))  # only optimality moves
+    assert t.news[FEAS] == 0 and t.news[OPT] == 1.0
+    # Changes too small to hear one by one add up.
+    assert max(m.iterate(it(1.0, 1e-2 * 0.96**k)).news[OPT] for k in range(1, 20)) > 0
+    # A new phase is news for every voice.
+    assert m.iterate(it(1.0, 5e-3, restoration=True)).news.min() == 1.0
+    m.iterate(it(1e-7, 1e-7))
+    assert m.iterate(it(3e-8, 5e-8)).news.max() == 0  # already converged
+
+    def peak(s, seconds):
+        return max(np.abs(s.render(512)).max() for _ in range(int(seconds * s.sr / 512)))
+
+    s, m = Synth(), Mapper()
+    s.set_targets(m.iterate(it(1.0, 1.0)))
+    loud = peak(s, 0.5)
+    for _ in range(80):  # eight seconds of a stalled solver
+        s.set_targets(m.iterate(it(1.0, 1.0)))
+        quiet = peak(s, 0.1)
+    assert 0.05 * loud < quiet < 0.4 * loud
+    s.set_targets(m.iterate(it(1.0, 1e-3)))
+    assert peak(s, 0.5) > 2 * quiet  # and it speaks up again at once
+
+
 def _level(f, spec, hz):
     return spec[np.abs(f - hz) < 8].max()
 
 
 def test_each_voice_has_its_own_instrument():
-    from kktone.mapping import COMPL
-
-    f, reed = _solo_spectrum(FEAS)
-    # The reed is hollow: its odd harmonics stay, its even ones are nearly gone.
-    assert _level(f, reed, 660) > 10 * _level(f, reed, 440)
-
-    f, string = _solo_spectrum(OPT)
-    # The string keeps its even harmonics, and its vibrato smears the fundamental.
-    assert _level(f, string, 440) > 0.3 * _level(f, string, 660)
-
-    def width(spec):  # Hz around the fundamental within 30 dB of its peak
-        band = spec[np.abs(f - 220) < 30]
-        return (band > 0.03 * band.max()).sum() * (f[1] - f[0])
-
-    assert width(string) > 2 * width(reed)
+    f, moan = _solo_spectrum(FEAS)
+    f, cry = _solo_spectrum(OPT)
+    # The moan is rounded, with a 3rd harmonic; the cry is thin, without one.
+    assert _level(f, moan, 440) > 1.5 * _level(f, cry, 440)
+    assert _level(f, moan, 660) > 10 * _level(f, cry, 660)
 
     f, bar = _solo_spectrum(COMPL)
     # The bar rings at 4x its pitch, with no 2nd or 3rd harmonic.
