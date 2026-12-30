@@ -129,8 +129,13 @@ class Synth:
             self.target = targets
 
     def tick(self, freq: float) -> None:
-        """Queue a short blip, like the comparisons in a sorting visualization."""
+        """Queue a short blip, like the comparisons in a sorting visualization.
+
+        Blips queued within one block would start on the same sample and pile up
+        into a loud click, so only the latest is kept.
+        """
         with self._lock:
+            self._ticks = [t for t in self._ticks if t[1] > 0]
             self._ticks.append([freq, 0.0])
 
     def render(self, n: int) -> np.ndarray:
@@ -139,7 +144,9 @@ class Synth:
             target = self.target
             # A tick has decayed to silence (e**-5) after 0.06 s.
             self._ticks = [t for t in self._ticks if t[1] < 0.06 * self.sr]
-            ticks = list(self._ticks)
+            ticks = [tuple(t) for t in self._ticks]
+            for tk in self._ticks:
+                tk[1] += n
         goal = self._params(target)
         alpha = 1.0 - math.exp(-n / max(target.glide * self.sr, 1.0))
         prev = self._cur
@@ -195,11 +202,10 @@ class Synth:
             out += noise_level * noise * 4.0 * (1.0 - 0.5 * rough[FEAS])
 
         t = np.arange(n) / self.sr
-        for tk in ticks:
-            t0 = tk[1] / self.sr
+        for tick_freq, elapsed in ticks:
+            t0 = elapsed / self.sr
             env = np.exp(-(t + t0) / 0.012)
-            out += 0.07 * env * np.sin(TWO_PI * tk[0] * (t + t0))
-            tk[1] += n
+            out += 0.07 * env * np.sin(TWO_PI * tick_freq * (t + t0))
 
         # Squaring the linear ramp makes the fade sound even to the ear.
         out *= interp("gain")[0] ** 2 * self.volume

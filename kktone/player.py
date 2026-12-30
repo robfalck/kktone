@@ -13,6 +13,9 @@ from .mapping import Mapper, Targets
 from .parsers import Iterate, Termination
 from .synth import Synth
 
+#: Least seconds each iteration of a replay or a WAV file sounds.
+DEFAULT_PACE = 0.01
+
 
 class AudioUnavailable(RuntimeError):
     """No audio output could be opened."""
@@ -21,12 +24,15 @@ class AudioUnavailable(RuntimeError):
 class Performer:
     """Plays a sequence of solver events.
 
-    Every iteration sounds for at least ``pace`` seconds, so a solver that
-    prints a hundred iterations in a millisecond is still heard as a hundred
-    steps; a solver slower than that is heard at its own speed.
+    Every iteration sounds for at least ``pace`` seconds, so a finished log is
+    heard step by step. A pace of 0 is for listening to a solver as it runs:
+    each iteration replaces the last the moment it arrives, so the sound never
+    falls behind the solver, however fast it iterates.
     """
 
-    def __init__(self, mapper: Mapper, synth: Synth, pace: float = 0.06, ticks: bool = True):
+    def __init__(
+        self, mapper: Mapper, synth: Synth, pace: float = DEFAULT_PACE, ticks: bool = True
+    ):
         self.mapper = mapper
         self.synth = synth
         self.pace = pace

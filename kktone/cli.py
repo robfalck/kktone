@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import stat
 import subprocess
 import sys
 import time
@@ -21,13 +22,12 @@ from importlib import resources
 
 from .mapping import Mapper, parse_voices
 from .parsers import PARSERS, Iterate, Termination, make_parser
-from .player import AudioUnavailable, LivePerformer, Performer, WavPerformer
+from .player import DEFAULT_PACE, AudioUnavailable, LivePerformer, Performer, WavPerformer
 from .synth import Synth
 
 SOLVERS = ["auto", *PARSERS]
 #: Least seconds of iterations a demo plays when --pace is not given.
 DEMO_SECONDS = 3.0
-DEFAULT_PACE = 0.06
 
 
 def samples() -> list[str]:
@@ -46,7 +46,8 @@ def _add_sound_options(p: argparse.ArgumentParser) -> None:
         type=float,
         default=None,
         metavar="S",
-        help="least seconds each iteration sounds (default 0.06; demos stretch short logs)",
+        help="least seconds each iteration sounds in a replay or WAV file (default 0.01; "
+        "demos stretch short logs); a running solver is always heard as it iterates",
     )
     p.add_argument("--feas-tol", type=float, help="feasibility tolerance (default: from solver)")
     p.add_argument("--opt-tol", type=float, help="optimality tolerance (default: from solver)")
@@ -79,7 +80,7 @@ def _voices(text: str) -> frozenset[str]:
         raise argparse.ArgumentTypeError(str(err)) from None
 
 
-def _performer(args) -> Performer:
+def _performer(args, live: bool) -> Performer:
     mapper = Mapper(
         base_freq=args.base, feas_tol=args.feas_tol, opt_tol=args.opt_tol, voices=args.only
     )
@@ -89,18 +90,22 @@ def _performer(args) -> Performer:
     if args.wav:
         return WavPerformer(mapper, synth, path=args.wav, **kwargs)
     device = int(args.device) if args.device and args.device.isdigit() else args.device
+    if live:
+        kwargs["pace"] = 0.0  # never let the sound fall behind the solver
     return LivePerformer(mapper, synth, device=device, **kwargs)
 
 
-def _perform(lines: Iterable[str], args) -> int | None:
+def _perform(lines: Iterable[str], args, live: bool = False) -> int | None:
     """Feed lines to a parser and a performer.
 
+    ``live`` says the lines come from a solver that may still be running, so
+    each iteration is played as it arrives instead of at ``--pace``.
     Returns 0 if the solver reported success, 1 if it reported failure, 130 on
     Ctrl-C, and ``None`` if the output ended without a termination message.
     """
     parser = make_parser(args.solver)
     try:
-        performer = _performer(args)
+        performer = _performer(args, live)
     except AudioUnavailable as err:
         print(f"kktone: {err}", file=sys.stderr)
         return 2
@@ -124,6 +129,14 @@ def _perform(lines: Iterable[str], args) -> int | None:
     if args.wav:
         print(f"kktone: wrote {args.wav}", file=sys.stderr)
     return status
+
+
+def _is_regular_file(stream) -> bool:
+    """Whether a stream is a file on disk, as in ``kktone < log``, not a pipe."""
+    try:
+        return stat.S_ISREG(os.fstat(stream.fileno()).st_mode)
+    except (AttributeError, OSError, ValueError):  # no underlying descriptor
+        return False
 
 
 def _follow(path: str, poll: float = 0.1) -> Iterator[str]:
@@ -156,9 +169,9 @@ class _Command:
 
     On Linux and macOS the command gets a pseudo-terminal, so compiled solvers
     print line by line instead of in buffered chunks. On Windows it gets a pipe;
-    Python children are made unbuffered, but a compiled solver may still write
-    in bursts, which the pacing spreads out again. ``returncode`` is set once
-    the output is exhausted.
+    Python children are made unbuffered, but a compiled solver that does not
+    flush its output may still write in bursts. ``returncode`` is set once the
+    output is exhausted.
     """
 
     def __init__(self, cmd: list[str]):
@@ -256,7 +269,7 @@ def main(argv: list[str] | None = None) -> int:
             p.error("give a command to run after --")
         command = _Command(cmd)
         try:
-            status = _perform(command, args)
+            status = _perform(command, args, live=True)
         except FileNotFoundError:
             print(f"kktone: command not found: {cmd[0]}", file=sys.stderr)
             return 127
@@ -281,7 +294,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.file is None:
         if hasattr(sys.stdin, "reconfigure"):
             sys.stdin.reconfigure(errors="replace")
-        return _perform(sys.stdin, args) or 0
+        return _perform(sys.stdin, args, live=not _is_regular_file(sys.stdin)) or 0
     if args.follow:
         probe = make_parser(args.solver)
         return (
@@ -290,6 +303,7 @@ def main(argv: list[str] | None = None) -> int:
                     _follow(args.file), lambda line: isinstance(probe.feed(line), Termination)
                 ),
                 args,
+                live=True,
             )
             or 0
         )

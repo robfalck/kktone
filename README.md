@@ -67,14 +67,27 @@ echoes it to the terminal as well. kktone exits with 0 if the solver reported
 success and 1 if it reported a failure.
 `kktone run` exits with the command's own status.
 
-Each iteration sounds for at least `--pace` seconds, 0.06 by default. A
-solver that prints a hundred iterations in a millisecond is still heard as a
-hundred steps, and a slower solver is heard at its own speed.
+### Live and replayed
+
+When kktone listens to a solver through a pipe, `kktone run` or `--follow`, you
+hear each iteration as it arrives. The sound never falls behind the solver or
+holds it up: when iterations come faster than the ear can follow, the chord
+goes straight to the newest one. A solve that takes only milliseconds is over
+before you can hear more than the closing chord.
+
+A finished log, a demo or a WAV file is instead played at `--pace`, with each
+iteration sounding for at least 0.01 seconds by default. To hear every step of
+a fast solve, save its output and replay it:
+
+```
+python my_optimization.py > solve.log
+kktone solve.log --pace 0.2
+```
 
 | Option | Meaning |
 |---|---|
 | `--solver {auto,ipopt,snopt,uno}` | output format; detected by default |
-| `--pace S` | least seconds each iteration sounds (0.06; demos stretch short logs to 3 s) |
+| `--pace S` | least seconds each iteration sounds in a replay or WAV file (0.01; demos stretch short logs to 3 s); ignored when listening live |
 | `--only VOICES` | play only some measures: `feasibility` (or `primal`), `optimality` (or `dual`), `complementarity` (or `compl`), comma-separated |
 | `--feas-tol`, `--opt-tol` | tolerances; by default read from the solver's output, else the solver's defaults |
 | `--base HZ` | base pitch, the reference each voice is tuned from (196 Hz, a G); feasibility sounds an octave below it |
@@ -86,11 +99,11 @@ hundred steps, and a slower solver is heard at its own speed.
 
 ### Buffering
 
-Compiled solvers write to a pipe in buffered chunks rather than line by
+Compiled solvers may write to a pipe in buffered chunks rather than line by
 line. On Linux and macOS, `kktone run` gives the command a pseudo-terminal, so
 lines arrive as they are printed. On Windows, and with a plain `|` pipe,
-output can arrive in bursts; the pacing spreads a burst back out, so you hear
-every iteration, just a little late. `kktone run` makes Python scripts
+a solver that does not flush its output arrives in bursts, and you hear the
+newest iteration of each burst. `kktone run` makes Python scripts
 unbuffered; use `python -u` when piping one. Solvers that write to a log
 file, such as pyoptsparse's `SNOPT_print.out` or IPOPT's `output_file`, can
 be followed with `--follow`.
@@ -101,12 +114,15 @@ be followed with `--follow`.
 from kktone import Sonifier
 
 with Sonifier(feas_tol=1e-6, opt_tol=1e-6) as tone:
-    for viol, kkt in history:
+    while not converged:
+        viol, kkt = step()
         tone.update(feasibility=viol, optimality=kkt)
     tone.finish(success=True)
 ```
 
 This suits solvers that don't print a usable log, through their callbacks.
+Updates are heard as they come; to replay a stored history, give `Sonifier` a
+`pace`, such as `pace=0.06`.
 
 ## What you hear
 

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from .mapping import Mapper
 from .parsers import Iterate, Termination, Tolerances
-from .player import LivePerformer, Performer, WavPerformer
+from .player import DEFAULT_PACE, LivePerformer, Performer, WavPerformer
 from .synth import Synth
 
 
@@ -27,7 +27,10 @@ class Sonifier:
     wav
         Render into this WAV file instead of playing live.
     pace
-        Least time each update sounds, in seconds.
+        Least time each update sounds, in seconds. By default live playback has
+        none: each update is heard as it comes, however fast they come. Set it
+        to replay a stored history, which would otherwise go by in an instant.
+        A WAV file has no clock but this one, so there it defaults to 0.01.
     voices
         Measures to play, such as ``{"feasibility"}``; ``None`` plays them all.
     volume, base_freq, ticks
@@ -39,7 +42,7 @@ class Sonifier:
         feas_tol: float = 1e-6,
         opt_tol: float = 1e-6,
         wav: str | None = None,
-        pace: float = 0.06,
+        pace: float | None = None,
         volume: float = 0.5,
         base_freq: float = 196.0,
         ticks: bool = True,
@@ -48,6 +51,8 @@ class Sonifier:
         self._tol = Tolerances(feas_tol, opt_tol)
         mapper = Mapper(base_freq=base_freq, voices=frozenset(voices) if voices else None)
         synth = Synth(volume=volume)
+        if pace is None:
+            pace = DEFAULT_PACE if wav else 0.0
         if wav:
             self.performer: Performer = WavPerformer(
                 mapper, synth, pace=pace, ticks=ticks, path=wav
