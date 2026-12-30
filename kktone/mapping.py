@@ -15,9 +15,10 @@ amplitude flutter; and it is bright, buzzy with harmonics. As the measure
 falls, the voice slides into tune, the growl slows and fades, and the tone
 softens toward a sine. Far from tolerance a voice also sways in pitch, like
 whalesong, and it grows still as it converges. A voice is loud when its measure
-changes and falls back when it doesn't. The whole chord also rises by up to an octave with the
-least-converged measure, the way a Sidewinder's seeker tone climbs as it
-closes on a lock.
+changes and falls back when it doesn't. Each voice also climbs an octave with its
+own progress, the way a Sidewinder's seeker tone climbs as it closes on a lock,
+so the voices part when one measure lags and meet in the chord when all have
+converged. The clicks climb with the least-converged measure.
 
 When every measure is inside its tolerance the chord is in tune and an octave
 voice joins it: the lock tone. A feasibility restoration phase colors the chord
@@ -171,16 +172,17 @@ class Mapper:
         The base pitch before any progress, in Hz: the chord's reference,
         which each voice sounds a fixed interval from (:data:`INTERVALS`).
     rise_octaves
-        How far the chord climbs between no progress and convergence.
+        How far each voice climbs between no progress and convergence of its
+        own measure.
     detune_cents
         How far out of tune a voice is with no progress.
     feas_tol, opt_tol
         Tolerances that override the solver's own and the defaults.
     voices
         Measures to play, from :data:`VOICES`; ``None`` plays them all. With a
-        subset, the climb in pitch and the lock follow only those measures,
-        so each can be heard on its own. ``{"clicks"}`` silences everything but
-        the clicks, whose pitch then follows every measure.
+        subset, the clicks' pitch and the lock follow only those measures, so
+        each can be heard on its own. ``{"clicks"}`` silences everything but the
+        clicks, whose pitch then follows every measure.
     """
 
     base_freq: float = BASE_FREQ
@@ -198,7 +200,7 @@ class Mapper:
         #: Each voice's progress when it last had news, and whether in restoration.
         self._told = np.full(N_VOICES, -math.inf)
         self._restoring = False
-        #: The base pitch now; it climbs with progress.
+        #: The clicks' base pitch now; it climbs with the least-converged measure.
         self.base = self.base_freq
 
     def _tolerances(self, it: Iterate) -> Tolerances:
@@ -225,14 +227,14 @@ class Mapper:
 
         t = Targets(rest=REST)
         progress = np.zeros(N_VOICES)
-        self.base = self.base_freq * 2.0 ** (self.rise_octaves * overall)
+        self.base = self._climbed(overall)
 
         def voice(slot, c, detune=None, level=None, interval=None):
             far = 1.0 - c
             detune = DETUNE[slot] if detune is None else detune
             cents = detune * self.detune_cents * far
             ratio = INTERVALS[slot] if interval is None else interval
-            t.freq[slot] = self.base * ratio * 2.0 ** (cents / 1200.0)
+            t.freq[slot] = self._climbed(c) * ratio * 2.0 ** (cents / 1200.0)
             t.amp[slot] = VOICE_LEVELS[slot] if level is None else level
             t.rough[slot] = GROWL_DEPTH * far**GROWL_CURVE
             t.am_rate[slot] = GROWL_RATE_NEAR + (GROWL_RATE_FAR - GROWL_RATE_NEAR) * far
@@ -256,7 +258,7 @@ class Mapper:
         if locked:
             voice(LOCK, 1.0)
         else:
-            t.freq[LOCK] = self.base * INTERVALS[LOCK]
+            t.freq[LOCK] = self._climbed(1.0) * INTERVALS[LOCK]
 
         t.news = self._news(progress, it.restoration)
 
@@ -268,6 +270,10 @@ class Mapper:
             t.glide = 0.001  # so the first click isn't lost in a fade-in
         self.last = t
         return t
+
+    def _climbed(self, progress: float) -> float:
+        """The base pitch for a voice whose measure has made this much progress."""
+        return self.base_freq * 2.0 ** (self.rise_octaves * progress)
 
     def _news(self, progress: np.ndarray, restoring: bool) -> np.ndarray:
         """How much each voice has to tell, given its progress now."""
@@ -313,7 +319,7 @@ class Mapper:
         if self.clicks_only:
             return self._let_click_ring()
         if term.success:
-            base = self.base_freq * 2.0**self.rise_octaves
+            base = self._climbed(1.0)
             ring = Targets(glide=SUCCESS_RING_GLIDE)
             ring.freq[:] = [base * INTERVALS[slot] for slot in range(N_VOICES)]
             ring.amp[:] = [VOICE_LEVELS[slot] for slot in range(N_VOICES)]

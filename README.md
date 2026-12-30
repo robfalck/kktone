@@ -162,8 +162,9 @@ tone.update(feasibility=viol, optimality=kkt, quality=step_quality(step=0.25, tr
 - **Loudness**: a voice is loud when its measure changes. When it doesn't, or
   between the iterations of a slow solver, the voice falls back to a quarter
   of its level within a few seconds, so a long stall doesn't wear on you.
-- **Pitch**: the whole chord climbs up to an octave, following the
-  least-converged measure.
+- **Pitch**: each voice climbs an octave as its own measure converges. A
+  lagging measure stays low while the others go on up, and they meet in the
+  chord once all have converged.
 - **Lock**: once every measure is inside its tolerance, an octave voice joins
   the in-tune chord.
 - **Restoration**: during IPOPT's restoration phase (`r` iterations) or Uno's
@@ -172,8 +173,8 @@ tone.update(feasibility=viol, optimality=kkt, quality=step_quality(step=0.25, tr
   sorting visualization. It is always the same sound, like a drop of water, and
   how dirty it is tells you how good the iteration was: clean for a full step
   accepted at once, more distorted as the step gets shorter or takes more tries.
-  Its pitch climbs with the chord's. IPOPT iterations are rated by
-  `alpha_pr` and `ls`, SNOPT's by `Step`. Uno's are rated by `LS` or `TR` and
+  Its pitch climbs with the least-converged measure. IPOPT iterations are rated
+  by `alpha_pr` and `ls`, SNOPT's by `Step`. Uno's are rated by `LS` or `TR` and
   `Steplength`, which it prints only with an option on (see
   [Uno's extended statistics](#unos-extended-statistics)).
 - **Termination**: on success the chord resolves and rings out. On failure
@@ -181,7 +182,7 @@ tone.update(feasibility=viol, optimality=kkt, quality=step_quality(step=0.25, tr
 
 ### Learning the voices
 
-Play each measure on its own with `--only`. The climb in pitch, the lock and
+Play each measure on its own with `--only`. The clicks' pitch, the lock and
 the closing chord then follow only the measures you hear:
 
 ```

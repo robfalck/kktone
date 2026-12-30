@@ -34,6 +34,20 @@ def test_lagging_measure_is_the_detuned_one():
     assert t.rough[FEAS] == 0 and t.rough[OPT] > 0
 
 
+def test_each_voice_climbs_with_its_own_measure():
+    m = Mapper()
+    start = m.iterate(it(1.0, 1.0))
+    click = m.tick_freq()
+    t = m.iterate(it(1e-7, 1.0))  # feasible, with optimality no better
+    assert t.freq[FEAS] > 1.9 * start.freq[FEAS]
+    assert t.freq[OPT] == start.freq[OPT]
+    assert m.tick_freq() == click  # the clicks follow the laggard
+    assert t.freq[FEAS] < t.freq[OPT]  # even so, they don't cross
+    done = m.iterate(it(1e-7, 1e-7))
+    ring = m.cadence(Termination("ipopt", True, ""))[0][0]
+    assert np.allclose(done.freq[[FEAS, OPT, LOCK]], ring.freq[[FEAS, OPT, LOCK]])
+
+
 def test_cadence_ends_silent():
     m = Mapper()
     m.iterate(it(1.0, 1.0))
